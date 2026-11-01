@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
 public class LedgerServiceSpringbootApplication {
-    static void main(String[] args) {
-        SpringApplication.run(LedgerServiceSpringbootApplication.class, args);
-    }
+  static void main(String[] args) {
+    SpringApplication.run(LedgerServiceSpringbootApplication.class, args);
+  }
 }

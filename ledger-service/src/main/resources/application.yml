@@ -1,0 +1,5 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/ledger_service
+    password: ${POSTGRES_PASSWORD:user}
+    username: ${POSTGRES_USER:user}
