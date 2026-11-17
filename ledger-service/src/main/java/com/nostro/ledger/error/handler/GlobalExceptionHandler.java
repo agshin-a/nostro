@@ -4,8 +4,14 @@ import com.nostro.ledger.error.ErrorBody;
 import com.nostro.ledger.error.ErrorCode;
 import com.nostro.ledger.error.ErrorDetail;
 import com.nostro.ledger.error.ErrorResponse;
+import jakarta.validation.ConstraintViolation;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
 import org.springframework.http.ResponseEntity;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -13,9 +19,20 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 @ControllerAdvice
 public class GlobalExceptionHandler {
 
+  private static final List<String> VIOLATION_PRIORITY =
+      List.of("REQUIRED", "TOO_LONG", "INVALID_FORMAT");
+
   @ExceptionHandler(MethodArgumentNotValidException.class)
   public ResponseEntity<ErrorResponse> handleMethodArgument(MethodArgumentNotValidException ex) {
+    Map<String, List<FieldError>> fieldErrors;
     ErrorCode errorCode = ErrorCode.NOS1000;
+    if (ex.getFieldErrors().stream()
+        .anyMatch(err -> Objects.equals(err.getCode(), "ValidCurrency"))) {
+      errorCode = ErrorCode.LDG1001;
+    }
+    fieldErrors =
+        ex.getBindingResult().getFieldErrors().stream()
+            .collect(Collectors.groupingBy(FieldError::getField));
     return ResponseEntity.status(errorCode.getStatus())
         .body(
             ErrorResponse.builder()
@@ -28,15 +45,36 @@ public class GlobalExceptionHandler {
                         .category(errorCode.getCategory())
                         .message("place holder")
                         .details(
-                            ex.getBindingResult().getFieldErrors().stream()
+                            fieldErrors.values().stream()
+                                .map(this::bestError)
                                 .map(
                                     err ->
                                         new ErrorDetail(
                                             "body:" + err.getField(),
-                                            err.getCode(),
+                                            violationOf(err),
                                             err.getDefaultMessage()))
                                 .toList())
                         .build())
                 .build());
+  }
+
+  private String violationOf(FieldError err) {
+    return err.unwrap(ConstraintViolation.class)
+        .getMessageTemplate()
+        .replace("{", "")
+        .replace("}", "");
+  }
+
+  private FieldError bestError(List<FieldError> pile) {
+    int bestNumber = Integer.MAX_VALUE;
+    FieldError best = null;
+    for (FieldError err : pile) {
+      int number = VIOLATION_PRIORITY.indexOf(violationOf(err));
+      if (bestNumber > number) {
+        bestNumber = number;
+        best = err;
+      }
+    }
+    return best;
   }
 }
