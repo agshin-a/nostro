@@ -1,0 +1,10 @@
+package com.nostro.ledger.error.violations;
+
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class Violations {
+  public static final String TYPE_DIFFERS = "TYPE_DIFFERS";
+  public static final String CURRENCY_DIFFERS = "CURRENCY_DIFFERS";
+}

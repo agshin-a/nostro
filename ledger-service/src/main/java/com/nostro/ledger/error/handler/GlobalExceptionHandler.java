@@ -4,11 +4,13 @@ import com.nostro.ledger.error.ErrorBody;
 import com.nostro.ledger.error.ErrorCode;
 import com.nostro.ledger.error.ErrorDetail;
 import com.nostro.ledger.error.ErrorResponse;
+import com.nostro.ledger.error.exceptions.AccountCodeConflictException;
 import jakarta.validation.ConstraintViolation;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.ResourceBundle;
 import java.util.stream.Collectors;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
@@ -43,7 +45,6 @@ public class GlobalExceptionHandler {
                         .status(String.valueOf(errorCode.getStatus()))
                         .code(errorCode)
                         .category(errorCode.getCategory())
-                        .message("place holder")
                         .details(
                             fieldErrors.values().stream()
                                 .map(this::bestError)
@@ -76,5 +77,32 @@ public class GlobalExceptionHandler {
       }
     }
     return best;
+  }
+
+  @ExceptionHandler(AccountCodeConflictException.class)
+  public ResponseEntity<ErrorResponse> handleAccountCodeConflict(AccountCodeConflictException ex) {
+    ErrorCode errorCode = ErrorCode.LDG2003;
+    return ResponseEntity.status(errorCode.getStatus())
+        .body(
+            ErrorResponse.builder()
+                .traceId("dummy")
+                .timestamp(Instant.now())
+                .error(
+                    ErrorBody.builder()
+                        .status(String.valueOf(errorCode.getStatus()))
+                        .code(errorCode)
+                        .category(errorCode.getCategory())
+                        .details(
+                            ex.getViolations().stream()
+                                .map(
+                                    word ->
+                                        new ErrorDetail(
+                                            ex.getTarget(),
+                                            word,
+                                            ResourceBundle.getBundle("ValidationMessages")
+                                                .getString(word)))
+                                .toList())
+                        .build())
+                .build());
   }
 }

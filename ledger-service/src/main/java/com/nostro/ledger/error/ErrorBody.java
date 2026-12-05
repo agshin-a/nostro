@@ -6,7 +6,7 @@ import lombok.Builder;
 
 @Builder
 public record ErrorBody(
-    String status, ErrorCode code, Category category, String message, List<ErrorDetail> details) {
+    String status, ErrorCode code, Category category, List<ErrorDetail> details) {
 
   public ErrorBody {
     if (details == null) {
