@@ -4,6 +4,7 @@ import static com.nostro.ledger.constants.api.ApiPaths.API_PATH;
 
 import com.nostro.ledger.dto.AccountResponse;
 import com.nostro.ledger.dto.CreateAccountRequest;
+import com.nostro.ledger.dto.SaveAccountResult;
 import com.nostro.ledger.service.AccountService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,8 @@ public class LedgerAccountController {
   @PostMapping("/accounts")
   ResponseEntity<AccountResponse> createAccount(
       @RequestBody @Valid CreateAccountRequest accountRequest) {
-    return ResponseEntity.status(HttpStatus.CREATED).body(accountService.save(accountRequest));
+    SaveAccountResult result = accountService.save(accountRequest);
+    return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK)
+        .body(result.response());
   }
 }
