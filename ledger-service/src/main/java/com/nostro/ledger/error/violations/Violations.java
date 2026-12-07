@@ -7,4 +7,5 @@ import lombok.NoArgsConstructor;
 public final class Violations {
   public static final String TYPE_DIFFERS = "TYPE_DIFFERS";
   public static final String CURRENCY_DIFFERS = "CURRENCY_DIFFERS";
+  public static final String ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND";
 }

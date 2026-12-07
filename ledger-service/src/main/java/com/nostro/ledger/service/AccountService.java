@@ -1,14 +1,15 @@
 package com.nostro.ledger.service;
 
 import static com.nostro.ledger.error.ErrorMessages.ACCOUNT_MISSING;
-import static com.nostro.ledger.error.violations.Violations.CURRENCY_DIFFERS;
-import static com.nostro.ledger.error.violations.Violations.TYPE_DIFFERS;
+import static com.nostro.ledger.error.violations.Violations.*;
 
 import com.nostro.ledger.dto.AccountResponse;
 import com.nostro.ledger.dto.Balance;
 import com.nostro.ledger.dto.CreateAccountRequest;
+import com.nostro.ledger.dto.GetAccountResponse;
 import com.nostro.ledger.dto.SaveAccountResult;
 import com.nostro.ledger.error.exceptions.AccountCodeConflictException;
+import com.nostro.ledger.error.exceptions.AccountNotFoundException;
 import com.nostro.ledger.model.Account;
 import com.nostro.ledger.model.enums.AccountType;
 import com.nostro.ledger.repository.AccountRepository;
@@ -78,6 +79,21 @@ public class AccountService {
                 .createdAt(storedAccount.getCreatedAt())
                 .build())
         .created(created)
+        .build();
+  }
+
+  public GetAccountResponse getAccount(String code) {
+    Account account =
+        accountRepository
+            .findByCode(code)
+            .orElseThrow(() -> new AccountNotFoundException("account:" + code));
+    return GetAccountResponse.builder()
+        .code(account.getCode())
+        .type(account.getAccountType())
+        .normalSide(account.getAccountType().getSide().getDisplayName())
+        .currency(account.getCurrency())
+        .balance(Balance.of(account.getBalance(), account.getCurrency()))
+        .readAt(Instant.now().truncatedTo(ChronoUnit.MICROS))
         .build();
   }
 }

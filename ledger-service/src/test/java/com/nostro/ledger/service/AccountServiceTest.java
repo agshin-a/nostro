@@ -1,7 +1,6 @@
 package com.nostro.ledger.service;
 
-import static com.nostro.ledger.error.violations.Violations.CURRENCY_DIFFERS;
-import static com.nostro.ledger.error.violations.Violations.TYPE_DIFFERS;
+import static com.nostro.ledger.error.violations.Violations.*;
 import static com.nostro.ledger.model.enums.AccountType.ASSET;
 import static com.nostro.ledger.model.enums.AccountType.EQUITY;
 import static com.nostro.ledger.support.TestConstants.DEFAULT_CODE;
@@ -16,6 +15,7 @@ import static org.mockito.Mockito.when;
 import com.nostro.ledger.dto.CreateAccountRequest;
 import com.nostro.ledger.dto.SaveAccountResult;
 import com.nostro.ledger.error.exceptions.AccountCodeConflictException;
+import com.nostro.ledger.error.exceptions.AccountNotFoundException;
 import com.nostro.ledger.model.Account;
 import com.nostro.ledger.repository.AccountRepository;
 import java.util.Currency;
@@ -148,5 +148,22 @@ public class AccountServiceTest {
     assertThatThrownBy(() -> accountService.save(request))
         .isInstanceOf(AccountCodeConflictException.class)
         .hasFieldOrPropertyWithValue("violations", List.of(TYPE_DIFFERS, CURRENCY_DIFFERS));
+  }
+
+  @Test
+  void existingAccountIsReturnedWithZeroBalance() {
+    when(accountRepository.findByCode(DEFAULT_CODE))
+        .thenReturn(Optional.of(account().balance(0).build()));
+
+    assertThat(accountService.getAccount(DEFAULT_CODE).balance().getValue()).isEqualTo("0.00");
+  }
+
+  @Test
+  void unknownCodeThrowsAccountNotFound() {
+    when(accountRepository.findByCode(DEFAULT_CODE)).thenReturn(Optional.empty());
+
+    assertThatThrownBy(() -> accountService.getAccount(DEFAULT_CODE))
+        .isInstanceOf(AccountNotFoundException.class)
+        .hasFieldOrPropertyWithValue("target", "account:" + DEFAULT_CODE);
   }
 }
