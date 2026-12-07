@@ -1,10 +1,13 @@
 package com.nostro.ledger.error.handler;
 
+import static com.nostro.ledger.error.violations.Violations.ACCOUNT_NOT_FOUND;
+
 import com.nostro.ledger.error.ErrorBody;
 import com.nostro.ledger.error.ErrorCode;
 import com.nostro.ledger.error.ErrorDetail;
 import com.nostro.ledger.error.ErrorResponse;
 import com.nostro.ledger.error.exceptions.AccountCodeConflictException;
+import com.nostro.ledger.error.exceptions.AccountNotFoundException;
 import jakarta.validation.ConstraintViolation;
 import java.time.Instant;
 import java.util.List;
@@ -102,6 +105,31 @@ public class GlobalExceptionHandler {
                                             ResourceBundle.getBundle("ValidationMessages")
                                                 .getString(word)))
                                 .toList())
+                        .build())
+                .build());
+  }
+
+  @ExceptionHandler(AccountNotFoundException.class)
+  public ResponseEntity<ErrorResponse> handleAccountNotFound(AccountNotFoundException ex) {
+    ErrorCode errorCode = ErrorCode.LDG3001;
+
+    return ResponseEntity.status(errorCode.getStatus())
+        .body(
+            ErrorResponse.builder()
+                .traceId("placeholder")
+                .timestamp(Instant.now())
+                .error(
+                    ErrorBody.builder()
+                        .status(String.valueOf(errorCode.getStatus()))
+                        .code(errorCode)
+                        .category(errorCode.getCategory())
+                        .details(
+                            List.of(
+                                new ErrorDetail(
+                                    ex.getTarget(),
+                                    ACCOUNT_NOT_FOUND,
+                                    ResourceBundle.getBundle("ValidationMessages")
+                                        .getString(ACCOUNT_NOT_FOUND))))
                         .build())
                 .build());
   }
