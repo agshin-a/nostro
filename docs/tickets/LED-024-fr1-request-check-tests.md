@@ -26,7 +26,7 @@ This ticket grew too big for one person, so the work moved to five tickets. Deta
 | LED-026 | Component tests: each bad request gets the right `400` | 2 |
 | LED-027 | Component tests: `201`, `200`, `409`, `404` and the header | 3, after LED-026 |
 | LED-028 | Fix the two bugs the tests find (wrong violation wins, `@Size` text leaks) | 4, after LED-026 |
-| LED-029 | Only supported currencies (owner chooses the list first) | 5 |
+| LED-029 | Only supported currencies (Agshin chooses the list first) | 5 |
 
 ## Scope
 
@@ -34,4 +34,4 @@ This ticket grew too big for one person, so the work moved to five tickets. Deta
 - **Out of scope:** the end-to-end automation with Selenium, REST Assured and TestNG. It will be a separate application, built after the ledger service is finished.
 
 ## Done when
-LED-025 to LED-028 are ✅. LED-029 may stay open while the owner decides the list.
+LED-025 to LED-028 are ✅. LED-029 may stay open while Agshin decides the list.

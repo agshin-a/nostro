@@ -6,7 +6,7 @@
 
 ```
 Read ~/nostro/CLAUDE.md and ~/nostro/docs/team/Teammate-Onboarding.md.
-I am a teammate of the owner, not the owner.
+I am Ramin, the teammate of Agshin (the owner). I am not Agshin.
 Follow the read order there, check git and the ticket board, and tell me in 3 short lines:
 where the project is, which tickets are mine, and what the next step is.
 Then ask me one question: do I want to learn (mentor mode) or to build fast?
@@ -21,28 +21,39 @@ Then ask me one question: do I want to learn (mentor mode) or to build fast?
 ## Read order
 1. `CLAUDE.md`, then `README.md`.
 2. `docs/tickets/README.md`: the rules for tickets and the board (who works on what).
-3. The tickets of your person (header line `Owner:`), and the FRD sections named in them (headings first).
+3. The tickets of your person (header line `Owner:` (Agshin or Ramin)), and the FRD sections named in them (headings first).
 4. `docs/discussions/`: decisions and reviews. Read it before you raise a point again.
 5. `docs/mentor/Nostro-Knowledge-Notes.md` and `software-paradigm/*.md` when a topic needs them. Open the blueprint and the PDF only when a task needs them.
 6. Then run `git log --oneline -5`, `git status`, `git branch`, and compare with what the board says.
 
 ## Who works on what (2026-12-11)
-- **Owner:** the chain LED-012, LED-013, LED-014 (entries; one chain, nobody else joins it), and NOS-002 (Jenkins; the owner's DevOps practice).
-- **Teammate:** the test tickets LED-025 to LED-029 (split from LED-024). Order: 025, then 026, then 027 and 028, and 029 waits for the owner's currency list.
+- **Agshin:** the chain LED-012, LED-013, LED-014 (entries; one chain, nobody else joins it), and NOS-002 (Jenkins; the owner's DevOps practice).
+- **Ramin:** the test tickets LED-025 to LED-029 (split from LED-024). Full list below.
 - One ticket has one owner. Do not start a ticket that has another owner.
 
-## Your first question to the teammate
+## Ramin's tickets
+Work in this order. Open the ticket file in `docs/tickets/` before you start. One branch per ticket (`LED-025`, ...), one PR per ticket.
+
+1. **LED-025** `LED-025-validator-unit-tests.md`: unit tests for `CurrencyValidator`, `ValidEnumValidator` and the BR-1.7 check. Start here.
+2. **LED-026** `LED-026-component-tests-bad-requests.md`: 7 MockMvc tests, a bad request gets the right `400`. Needs the MockMvc test dependency in `pom.xml`.
+3. **LED-027** `LED-027-component-tests-account-answers.md`: tests for `201`, `200`, `409`, `404` and the `Cache-Control` header.
+4. **LED-028** `LED-028-fix-violation-order-and-currency-message.md`: two bugs. The wrong violation wins (`VIOLATION_PRIORITY`), and `currency` leaks a raw `@Size` message.
+5. **LED-029** `LED-029-supported-currencies.md`: only supported currencies. **Blocked** until Agshin chooses the list.
+
+LED-027 and LED-028 can run in parallel after LED-026. Parent ticket: `LED-024` (only a summary, do not work on it).
+
+## Your first question to Ramin
 "Do you want to **learn** or to **build fast**?"
 - **Learn (default):** follow the mentor rules in `CLAUDE.md` and section 2 of the mentor context: no ready-to-paste code, hints, explain the why, review their code, short plain answers.
 - **Build:** you may write code. Keep the existing style, explain every non-obvious choice in one or two lines, and still follow the team rules below.
-- Ask once, then remember the answer in the teammate's own notes file.
+- Ask once, then remember the answer in Ramin's own notes file.
 
 ## Team rules (apply to both of you)
 - **Ticket first.** Change the FRD or the ticket (in its own small PR) before the code. New idea or bug during work: new ticket number, do not hide it inside the current one.
 - **One ticket, one branch, one PR.** Start from an up-to-date `main`. Commit message: `LED-NNN: what changed` (never only the number). Run `./mvnw test` green before a push (it also formats). Never push to `main`. The other person reviews the PR.
 - **Hot files** change in almost every ticket and cause conflicts: `GlobalExceptionHandler`, `ValidationMessages.properties`, `ErrorCode`, `docs/tickets/README.md`. Keep PRs small and `git rebase main` before you open one. Do not change the handler at the same time as the other person.
-- **Do not invent business rules.** If the FRD is silent, ask the owner and write the answer into the FRD first.
-- **Notes:** section 8 of the mentor context is the owner's log. Do not edit it. The teammate keeps their own file: `docs/mentor/notes-<name>.md`. Shared decisions go into section 4 of the mentor context or into `docs/discussions/`.
+- **Do not invent business rules.** If the FRD is silent, ask Agshin and write the answer into the FRD first.
+- **Notes:** section 8 of the mentor context is Agshin's log. Do not edit it. The teammate keeps their own file: `docs/mentor/notes-<name>.md`. Shared decisions go into section 4 of the mentor context or into `docs/discussions/`.
 - **Language:** plain, short sentences, no tables in chat explanations. The German practice in `CLAUDE.md` is the owner's own; skip it unless the teammate asks.
 
 ## The code, in five lines

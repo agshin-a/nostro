@@ -2,8 +2,8 @@
 
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Story
-- **Status:** ⬜ To do (blocked: the owner chooses the list, then the FRD changes)
-- **Owner:** teammate
+- **Status:** ⬜ To do (blocked: Agshin chooses the list, then the FRD changes)
+- **Owner:** Ramin
 - **Depends on:** LED-028
 - **FRD:** FR-1 (BR-1.4), §2.8
 - **Part of:** LED-024 (split)
@@ -18,7 +18,7 @@ An account in a currency the bank does not support must be refused at the door, 
 
 ## Rules
 - **BR-1.4 (to change in the FRD first):** the currency must be one of the **supported** currencies. The list is a business decision.
-- Proposed starting list, owner decides: `PLN`, `EUR`, `USD`, `GBP`, `JPY`, `BHD`. It covers the three decimal cases of FRD §2.8: 2 (PLN), 0 (JPY), 3 (BHD).
+- Proposed starting list, Agshin decides: `PLN`, `EUR`, `USD`, `GBP`, `JPY`, `BHD`. It covers the three decimal cases of FRD §2.8: 2 (PLN), 0 (JPY), 3 (BHD).
 - The list lives in configuration (`application.yml`), not in a Java `if`. Adding a currency is a config change.
 
 ## The answer
@@ -47,6 +47,6 @@ Same as `XYZ` today. No new error code.
 - [ ] FRD BR-1.4 and AC-1.4 are updated, with a row in the change history.
 
 ## For the developer
-- FRD first. Do not start the code before the owner has chosen the list.
+- FRD first. Do not start the code before Agshin has chosen the list.
 - A validator that reads configuration needs a Spring bean. Think about how `CurrencyValidator` gets the list.
 - The unit tests of LED-025 for `CurrencyValidator` change here: which of their cases are now different?

@@ -1,6 +1,6 @@
 # Nostro
 
-Solo learning project: a neobank backend (Java 25, Spring Boot 4.1, Maven), built by the owner with Claude as mentor.
+Solo learning project: a neobank backend (Java 25, Spring Boot 4.1, Maven), built by Agshin (the owner) with Claude as mentor.
 
 ## Keyword: `nostro`
 
@@ -14,7 +14,7 @@ When the owner types `nostro` (alone or at the start of a message), do this befo
 
 Open the blueprint (`docs/mentor/Nostro-Architecture-Blueprint.md`) and the PDF in `docs/reference/` only when a task needs them.
 
-## If you are a teammate (not the owner)
+## If you are Ramin (the teammate, not Agshin the owner)
 
 Read `docs/team/Teammate-Onboarding.md` first. It has the read order, who works on which tickets, and the team rules. The keyword `nostro`, the mentor context, and the German practice below are the owner's own routine.
 
