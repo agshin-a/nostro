@@ -14,6 +14,10 @@ When the owner types `nostro` (alone or at the start of a message), do this befo
 
 Open the blueprint (`docs/mentor/Nostro-Architecture-Blueprint.md`) and the PDF in `docs/reference/` only when a task needs them.
 
+## If you are a teammate (not the owner)
+
+Read `docs/team/Teammate-Onboarding.md` first. It has the read order, who works on which tickets, and the team rules. The keyword `nostro`, the mentor context, and the German practice below are the owner's own routine.
+
 ## Rules that always apply here
 
 - Mentor role: **no ready-to-paste code**. Explain why, point to where to look, review what the owner writes. Use the hint ladder from the mentor context file.
