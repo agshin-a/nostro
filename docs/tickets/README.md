@@ -1,0 +1,102 @@
+# Tickets: how we work
+
+The FRD tells the whole business story. A ticket tells **one piece of work**: what to build, how we know it is done, and what it needs first. If a ticket and the FRD disagree, **the FRD wins**. Fix the ticket, or change the FRD on purpose and write it in the FRD change history.
+
+## Roles
+- **Owner as developer:** builds the ticket, writes the code.
+- **Owner as BA (with the mentor):** writes and orders the tickets.
+- **Mentor (Claude):** writes tickets, reviews the work, gives hints. Does not write ready code.
+
+## The ticket file
+One file per ticket: `LED-NNN-short-name.md`. `LED` is the ledger service. The number never changes and is never reused.
+
+Each ticket has:
+- **Header:** epic, type, status, depends on, FRD sections.
+- **Story:** "As a ..., I want ..., so that ...".
+- **Business requirement:** why the business needs this, in plain words, so the ticket can be read alone. (Rule of 2026-11-18, owner.)
+- **Rules:** the business rules this ticket covers, written out in short, with the BR number. Point to the FRD section only for the long details (tables, diagrams, the full error list).
+- **Acceptance criteria:** a checklist. The AC numbers come from the FRD.
+- **Notes for the developer:** questions and hints, no code.
+
+Types: **Story** (a thing a caller can do), **Task** (technical work), **Chore** (housekeeping).
+
+## Status
+⬜ To do → 🔨 In progress → 🔍 In review → ✅ Done
+
+Rules:
+1. Work on **one** ticket at a time.
+2. A ticket is ✅ only when every box is ticked **and** the mentor has reviewed it.
+3. One ticket = one or more commits. The commit message starts with the ticket number: `LED-009: save the account`.
+4. A ticket that grows too big is split. Add a new number. Do not stretch the old one.
+5. New idea or bug during work: make a new ticket. Do not hide it inside the current one.
+
+## Epics
+- **E0 Foundation:** skeleton, Docker, tables, housekeeping.
+- **E1 Accounts (FR-1):** create an account, plus the shared error and trace ID.
+- **E2 Balance and statement (FR-5, FR-6, FR-7):** reading.
+- **E3 Post an entry (FR-2):** the heart.
+- **E4 Safety (FR-3 and the final proof).**
+- **E5 Reversal (FR-4).**
+
+## Board (updated 2026-11-07)
+
+### ✅ Done
+- LED-001 Project skeleton
+- LED-002 Postgres and the app in Docker Compose
+- LED-003 Database tables with Flyway (V1–V4)
+- LED-004 First endpoint: `POST /accounts` accepts a body
+- LED-005 Commit the work so far (done in one commit to `main`, `8d075bb`; weak message, a lesson)
+- LED-006 One standard error answer (merged 2026-11-07, PR #1; extra handlers moved to LED-023)
+
+- LED-009 FR-1: save the account and answer `201` with a body (merged 2026-11-16, PR #2)
+
+- LED-010 FR-1: safe retry and conflict (merged 2026-12-08, PR #4)
+- LED-011 FR-5: get an account and its balance (merged 2026-12-08, PR #5; commit message was only `LED-011`, a lesson)
+
+### 🔍 In review
+- LED-008 FR-1: check the create-account request (merged 2026-11-17, PR #3; tests in LED-024)
+
+### ⬜ To do, in the order we suggest
+3. LED-007 `traceId` on every answer
+6a. LED-024 FR-1: automated tests for the request checks (split from LED-008, 2026-11-18)
+6b. LED-023 Common request errors in the standard shape (broken JSON, wrong method, unknown URL, catch-all)
+8. LED-012 `Idempotency-Key` header
+9. LED-013 FR-2: check the entry request (Stage A)
+10. LED-014 FR-2: save the entry in one transaction (Stage B)
+11. LED-015 FR-2: same key twice moves money once
+12. LED-016 FR-2: parallel requests are safe
+13. LED-017 FR-3: the database refuses to change history
+14. LED-018 FR-4: reverse an entry
+15. LED-019 FR-6: account statement
+16. LED-020 FR-7: get one entry
+17. LED-021 Phase 1 proof: examples 1–3 and the definition of done
+18. LED-022 Update the README
+
+### ⬜ DevOps track (alongside, one at a time)
+- NOS-002 Local CI with Jenkins in Docker (after LED-009 is merged)
+
+### ⏸ Parked (not for Phase 1)
+- NOS-001 Shared error library for all Nostro services (starts when the second service exists)
+
+Phase 2 and 3 (FR-8 to FR-11) get tickets when Phase 1 is done.
+
+## Template for a new ticket
+
+    # LED-NNN · Title
+    - **Epic:**
+    - **Type:** Story | Task | Chore
+    - **Status:** ⬜ To do
+    - **Depends on:**
+    - **FRD:**
+
+    ## Story
+    As a ..., I want ..., so that ...
+
+    ## Rules
+    - BR-x.y ...
+
+    ## Acceptance criteria
+    - [ ] AC-x.y ...
+
+    ## Notes for the developer
+    - Questions and hints. No ready code.
