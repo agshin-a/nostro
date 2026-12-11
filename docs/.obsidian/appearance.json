@@ -1,0 +1,8 @@
+{
+  "accentColor": "#8b6cff",
+  "theme": "obsidian",
+  "enabledCssSnippets": [
+    "nostro-colors"
+  ],
+  "showRibbon": true
+}

@@ -1,0 +1,1748 @@
+	# Ledger Service — Functional Requirements (FRD)
+
+|              |                                                                     |
+| ------------ | ------------------------------------------------------------------- |
+| **Service**  | `ledger-service`                                                    |
+| **Owner**    | Agshin                                                              |
+| **Author**   | Claude (architect)                                                  |
+| **Version**  | 1.9, 2026-11-22 (history in §14)                                    |
+| **Status**   | Phase 1 ready for design                                            |
+| **Based on** | Blueprint §5.3, §5.4, §6 (ledger) and T01 (double-entry accounting) |
+
+> [!info] This document says **WHAT** the service must do and **WHY**, not **HOW** to code it.
+> Classes, tables and code are the developer's design. If a sentence here sounds like a design decision, it's a business rule that any design must respect.
+
+---
+
+## Table of contents
+
+> Click an entry to jump to that section.
+
+- [[#0. How to read this document|0. How to read this document]]
+    - [[#0.1 Who reads what|0.1 Who reads what]]
+    - [[#0.2 Conventions|0.2 Conventions]]
+- [[#1. Business context|1. Business context]]
+    - [[#1.1 What a ledger is|1.1 What a ledger is]]
+    - [[#1.2 Business goals|1.2 Business goals]]
+    - [[#1.3 What goes wrong in banks without these rules|1.3 What goes wrong in banks without these rules]]
+    - [[#1.4 The golden rule|1.4 The golden rule]]
+- [[#2. Banking basics you need (explained from zero)|2. Banking basics you need (explained from zero)]]
+    - [[#2.1 Customer money is the bank's debt|2.1 Customer money is the bank's debt]]
+    - [[#2.2 The five account types|2.2 The five account types]]
+    - [[#2.3 Double entry every movement has two sides|2.3 Double entry: every movement has two sides]]
+    - [[#2.4 Debit and credit sides, not plus and minus|2.4 Debit and credit: sides, not plus and minus]]
+    - [[#2.5 How a balance is calculated|2.5 How a balance is calculated]]
+    - [[#2.6 Journal entry and posting|2.6 Journal entry and posting]]
+    - [[#2.7 Ledger account vs bank account|2.7 Ledger account vs bank account]]
+    - [[#2.8 Money as whole numbers (minor units)|2.8 Money as whole numbers (minor units)]]
+    - [[#2.9 Idempotency the same request twice must move money once|2.9 Idempotency: the same request twice must move money once]]
+    - [[#2.10 Concurrency two requests at the same second|2.10 Concurrency: two requests at the same second]]
+    - [[#2.11 Write in pen immutability and reversal|2.11 Write in pen: immutability and reversal]]
+    - [[#2.12 Glossary (quick reference)|2.12 Glossary (quick reference)]]
+- [[#3. Who uses the ledger (actors)|3. Who uses the ledger (actors)]]
+- [[#4. Architecture diagrams|4. Architecture diagrams]]
+    - [[#4.1 Where the ledger sits (context)|4.1 Where the ledger sits (context)]]
+    - [[#4.2 What happens when an entry is posted (FR-2)|4.2 What happens when an entry is posted (FR-2)]]
+    - [[#4.3 The life of held money (FR-8, Phase 2)|4.3 The life of held money (FR-8, Phase 2)]]
+- [[#5. Business scenarios|5. Business scenarios]]
+    - [[#5.1 Chart of accounts used in the scenarios|5.1 Chart of accounts used in the scenarios]]
+    - [[#Example 1 customer A deposits 100.00 PLN|Example 1: customer A deposits 100.00 PLN]]
+    - [[#Example 2 A sends 30.00 PLN to B, plus a 1.00 PLN fee|Example 2: A sends 30.00 PLN to B, plus a 1.00 PLN fee]]
+    - [[#Example 3 A tries to send 80.00 PLN to B|Example 3: A tries to send 80.00 PLN to B]]
+    - [[#Balances after examples 1–3|Balances after examples 1–3]]
+    - [[#Example 4 a retry after a lost answer (what-if)|Example 4: a retry after a lost answer (what-if)]]
+    - [[#Example 5 two payments at the same second (what-if)|Example 5: two payments at the same second (what-if)]]
+    - [[#Example 6 a wrong deposit is reversed|Example 6: a wrong deposit is reversed]]
+- [[#6. Functional requirements|6. Functional requirements]]
+    - [[#FR-1. Create a ledger account · Phase 1|FR-1. Create a ledger account · Phase 1]]
+    - [[#FR-2. Post a journal entry · Phase 1 · ⭐ the heart of the service|FR-2. Post a journal entry · Phase 1 · ⭐ the heart of the service]]
+    - [[#FR-3. Entries are immutable · Phase 1|FR-3. Entries are immutable · Phase 1]]
+    - [[#FR-4. Reverse an entry · Phase 1|FR-4. Reverse an entry · Phase 1]]
+    - [[#FR-5. Get an account's balance · Phase 1|FR-5. Get an account's balance · Phase 1]]
+    - [[#FR-6. List an account's postings (statement) · Phase 1|FR-6. List an account's postings (statement) · Phase 1]]
+    - [[#FR-7. Get one entry · Phase 1|FR-7. Get one entry · Phase 1]]
+    - [[#FR-8. Holds reserve money for a pending payment · Phase 2|FR-8. Holds: reserve money for a pending payment · Phase 2]]
+    - [[#FR-9. Nightly self-check · Phase 2|FR-9. Nightly self-check · Phase 2]]
+    - [[#FR-10. Publish events · Phase 2 (needs Kafka, T33)|FR-10. Publish events · Phase 2 (needs Kafka, T33)]]
+    - [[#FR-11. Reconciliation with the sponsor bank · Phase 3|FR-11. Reconciliation with the sponsor bank · Phase 3]]
+- [[#7. Requirements at a glance|7. Requirements at a glance]]
+- [[#8. API (contract level)|8. API (contract level)]]
+    - [[#8.1 Operations|8.1 Operations]]
+    - [[#8.2 Rules for every endpoint|8.2 Rules for every endpoint]]
+    - [[#8.3 Error codes|8.3 Error codes]]
+    - [[#8.4 The endpoints, one by one|8.4 The endpoints, one by one]]
+        - [[#8.4.1 Create an account|8.4.1 Create an account]]
+        - [[#8.4.2 Get an account and its balance|8.4.2 Get an account and its balance]]
+        - [[#8.4.3 Account statement|8.4.3 Account statement]]
+        - [[#8.4.4 Post an entry|8.4.4 Post an entry]]
+        - [[#8.4.5 Get an entry|8.4.5 Get an entry]]
+        - [[#8.4.6 Reverse an entry|8.4.6 Reverse an entry]]
+        - [[#8.4.7 What the API does not offer, on purpose|8.4.7 What the API does not offer, on purpose]]
+    - [[#8.5 How the API changes over time|8.5 How the API changes over time]]
+- [[#9. Non-functional requirements|9. Non-functional requirements]]
+- [[#10. Scope, assumptions and open points|10. Scope, assumptions and open points]]
+    - [[#10.1 Out of scope (for now)|10.1 Out of scope (for now)]]
+    - [[#10.2 Assumptions|10.2 Assumptions]]
+    - [[#10.3 Open points (to decide later)|10.3 Open points (to decide later)]]
+    - [[#10.4 Future change requests (parked)|10.4 Future change requests (parked)]]
+- [[#11. Acceptance criteria for Phase 1 (definition of done)|11. Acceptance criteria for Phase 1 (definition of done)]]
+- [[#12. Questions to think about before coding|12. Questions to think about before coding]]
+- [[#13. Where to start development (your roadmap)|13. Where to start development (your roadmap)]]
+- [[#14. Change history|14. Change history]]
+
+---
+
+## 0. How to read this document
+
+### 0.1 Who reads what
+
+| You are… | Read first | Then |
+|---|---|---|
+| **Developer** | §1 Business context, §2 Banking basics | §6 requirements (rules + acceptance criteria), §8 API, §9 non-functional, §12 design questions |
+| **Tester / QA** | §2 Banking basics, §5 Scenarios | The **acceptance criteria (AC)** under each FR in §6, §8.3 error codes, §11 Phase 1 done |
+| **Business, support, operations** | §1, §2.1–§2.6, §5 | §3 who uses the ledger, §10 out of scope |
+
+**New to banking?** Read §2 from top to bottom once. Every later section uses only the words explained there, and the glossary (§2.12) is there when you forget one.
+
+### 0.2 Conventions
+
+| Mark | Meaning |
+|---|---|
+| **FR-n** | A functional requirement: something the service must do. |
+| **BR-n.m** | A business rule inside FR-n. Each one is testable. |
+| **AC-n.m** | An acceptance criterion for FR-n, written as *Given / When / Then*. A tester can turn each one into a test case. |
+| **Must / must not** | Not optional. Breaking it is a defect. |
+| **Phase 1 / 2 / 3** | When it's built. Phase 1 = the first working version (MVP). |
+| `CODE` | A value exactly as the system uses it (account code, error code, business type). Error codes look like `LDG2001`; the name behind each number is in §8.3. |
+| Amounts | In examples, PLN. Inside the system, amounts are whole numbers in **grosze** (1 PLN = 100 grosze), so `3000` = 30.00 PLN. See §2.8. |
+
+| Box | Meaning |
+|---|---|
+| 💡 **In plain words** | The same thing without jargon, often with a small story. |
+| ⚠️ **Trap** | A mistake people often make here. |
+| 🧠 **Your exercise** | A question for the owner to answer before reading on. The answer is deliberately not in this document. |
+
+---
+
+## 1. Business context
+
+### 1.1 What a ledger is
+
+A **ledger** is the bank's book of money. It records, for every "pot" of money in the bank, **how much is in it** and **every movement in and out of it**, with the date, the reason and who asked for it.
+
+In Nostro, `ledger-service` is that book. It's the **single source of truth for money**: if the ledger says a customer has 100.00 PLN, they have 100.00 PLN. The mobile app, the statement, a support agent and an auditor all get that number from the ledger.
+
+The ledger knows only three things: **accounts** (the pots), **entries** (the movements) and **balances** (how much is in each pot). It doesn't know customer names, IBANs, cards or SEPA. Other services know those, and they tell the ledger only "move this much money from this pot to that pot, for this reason".
+
+> [!tip] 💡 In plain words
+> Imagine a very strict accountant with a notebook. Anyone in the bank may ask: *"move 30 zł from Agshin's pot to Leyla's pot, it's transfer #777"*. The accountant checks the request, writes it down in pen, and updates both pots. The accountant never forgets, never erases, and never writes the same request down twice.
+
+### 1.2 Business goals
+
+| ID | Goal | What it means for the business |
+|---|---|---|
+| G1 | **Balances are always right** | A customer never sees money they don't have, and never loses money they do have. A wrong balance is the worst kind of bank incident. |
+| G2 | **Full history, forever** | Auditors and the regulator can see every movement ever made: when, why, by whom. Nothing is changed or deleted afterwards. |
+| G3 | **No double payments** | When a network problem makes a caller send the same request twice, money moves once. |
+| G4 | **One truth for everyone** | Every service that needs a balance asks the ledger. No service keeps its own copy. |
+| G5 | **Money is never created or lost** | Every movement takes money from somewhere and puts the same amount somewhere else. The books always add up. |
+
+### 1.3 What goes wrong in banks without these rules
+
+These are real kinds of incidents. The requirements in §6 exist to prevent each one.
+
+| Incident | What the customer sees | Prevented by |
+|---|---|---|
+| A payment is sent, the answer times out, the caller retries, the bank pays twice | "I paid my rent twice!" | Idempotency (§2.9, FR-2) |
+| Two payments from the same account at the same second both pass the "enough money?" check | The account goes below zero; the bank lost money | Concurrency rule (§2.10, FR-2) |
+| A developer "fixes" a wrong amount directly in the database | The audit finds history was rewritten: a serious regulatory finding | Immutability (FR-3), reversals (FR-4) |
+| The app shows one balance and the statement adds up to another | The customer stops trusting the bank | One stored balance, checked against the history (FR-5, FR-9) |
+| Money was taken from one account but never arrived in the other | Money "disappeared" | All-or-nothing saving (FR-2) |
+| Amounts like 0.1 + 0.2 become 0.30000000000000004 | Off-by-a-grosz balances that never reconcile | Whole-number amounts (§2.8, NFR-2) |
+
+### 1.4 The golden rule
+
+> **Money is never created or destroyed inside the ledger. It only moves between accounts.**
+
+Even a deposit from outside is a movement: from the bank's account at its partner bank (the *settlement account*) to the customer's account. §2 explains why.
+
+> [!question] 🧠 Your exercise (from Part 1)
+> G4 says `account-service` must not keep its own copy of the balance. **Why not?** What would go wrong on a busy day if it did?
+
+> [!success]- Answer (click to open)
+> **Two copies of one number always drift apart sooner or later.** The ledger and `account-service` have separate databases, so no single transaction can update both. Every payment would need two saves in two places, and the second one can fail.
+>
+> **A busy day (salary day), step by step:**
+> 1. Agshin has 100.00. His salary of 5,000.00 arrives. The ledger saves it: **5,100.00**.
+> 2. `account-service` must now update its copy, but it's overloaded and the call times out. Its copy still says **100.00**.
+> 3. Agshin opens the app and sees 100.00. "Where is my salary?" He calls support, and support sees two different numbers. Which one is true?
+> 4. The opposite is worse. Agshin spends 80.00, the ledger saves **20.00**, but the copy update fails and still shows 100.00. If anything decides "enough money?" from the copy, Agshin can spend money he no longer has, and the bank loses it.
+>
+> **What goes wrong, in short:**
+> - **Wrong balance shown:** customers lose trust, and support gets flooded with calls.
+> - **Wrong decisions:** an overdraft check on a stale copy lets money be spent twice.
+> - **No clear truth:** in a dispute or an audit, nobody knows which number counts.
+> - **Extra work forever:** retries, repair jobs and reconciliation between the two copies, just to fix a problem that didn't need to exist.
+>
+> **So:** the ledger is the only place the balance lives (G4). `account-service` **asks** the ledger every time it needs the number. If that's ever too slow, the fix is a short-lived cache with a clear "as of" time, never a second source of truth.
+
+---
+
+## 2. Banking basics you need (explained from zero)
+
+### 2.1 Customer money is the bank's debt
+
+When you put 100 zł into a bank, the money stops being "yours in your pocket". The bank now **holds** 100 zł and **owes** you 100 zł. Two things changed in the bank's books:
+
+| What the bank has (assets) | What the bank owes (liabilities) |
+|---|---|
+| +100 zł in its account at the partner bank | +100 zł owed to you |
+
+That's why, in the ledger, a **customer's account is a liability**: it's money the bank owes the customer. This surprises most people, and everything else follows from it.
+
+### 2.2 The five account types
+
+Every ledger account has one **type**. The type says what kind of money it holds.
+
+| Type | Meaning | Example in Nostro | Account code example |
+|---|---|---|---|
+| `ASSET` | What the bank **has** | Nostro's money at the sponsor (partner) bank | `BANK:SETTLEMENT:PLN` |
+| `LIABILITY` | What the bank **owes** | A customer's money | `CUST:123:AVAILABLE` |
+| `EQUITY` | What the bank's **owners** put in | The founders' starting capital | `BANK:EQUITY:CAPITAL:PLN` |
+| `INCOME` | What the bank **earns** | Transfer fees charged to customers | `BANK:INCOME:FEES:PLN` |
+| `EXPENSE` | What the bank **spends** | Fees Nostro pays to the payment network | `BANK:EXPENSE:SCHEME_FEES:PLN` |
+
+They always fit this equation, which is a free correctness check:
+
+> **Assets = Liabilities + Equity + (Income − Expenses)**
+
+### 2.3 Double entry: every movement has two sides
+
+Because money only moves (§1.4), each movement is written **at least twice**: once where it leaves, once where it arrives. That's **double-entry bookkeeping**, used by every bank and company since the 15th century. If the two sides don't match, there's a mistake, and the ledger refuses to save it.
+
+### 2.4 Debit and credit: sides, not plus and minus
+
+Each line of a movement is on one of two **sides**:
+
+- **Debit (D)**, the left column
+- **Credit (C)**, the right column
+
+Whether a side makes an account **bigger or smaller** depends on the account's type:
+
+| Account type | Debit (D) makes it… | Credit (C) makes it… | Normal side* |
+| ------------ | ------------------- | -------------------- | ------------ |
+| `ASSET`      | bigger ⬆            | smaller ⬇            | Debit        |
+| `EXPENSE`    | bigger ⬆            | smaller ⬇            | Debit        |
+| `LIABILITY`  | smaller ⬇           | bigger ⬆             | Credit       |
+| `EQUITY`     | smaller ⬇           | bigger ⬆             | Credit       |
+| `INCOME`     | smaller ⬇           | bigger ⬆             | Credit       |
+
+\* The **normal side** is the side that makes the account bigger. The ledger works it out from the type; nobody sends it.
+
+> [!tip] 💡 In plain words: why some accounts grow with D and others with C
+> Forget the five names for a moment. **D is the left column, C is the right column**, and the bank's book has two sides:
+>
+> ```
+>         LEFT (D)                    RIGHT (C)
+>   What the bank HAS          Whose money it IS
+>   ────────────────           ─────────────────
+>   100 zł at the              100 zł belongs to
+>   partner bank               customer A
+> ```
+>
+> When customer A deposits 100 zł, **both sides grow by 100 at the same time**:
+> - The bank **has** 100 more → left side → grows with **D**. That's an **asset**.
+> - That 100 **belongs to** customer A → right side → grows with **C**. That's a **liability**.
+>
+> So every account grows on the side where it lives:
+>
+> | Lives on | Account types | Grows with (normal side) |
+> |---|---|---|
+> | **Left:** what the bank has | `ASSET` | D |
+> | **Right:** whose money it is | `LIABILITY` (customers), `EQUITY` (owners), `INCOME` (what the bank earned) | C |
+>
+> **`EXPENSE` is the odd one:** it's money the bank spent, the opposite of income. Income grows on the right, so expense grows on the left, with **D**.
+
+**The one fact to remember (T01):** for a customer account (a liability), **credit = money in, debit = money out**.
+
+> [!warning] ⚠️ Trap: "debit" and "credit" in everyday language
+> "Credit" in "credit card" or "loan" means borrowing. That's a different meaning. In the ledger, debit and credit are only the **two columns**. Your bank statement saying *"debit 30 zł"* when you pay is the same idea seen from the bank's book: your account (a liability) was debited, so it got smaller.
+
+### 2.5 How a balance is calculated
+
+> **Balance = total on the normal side − total on the other side**
+
+**What this sentence means, word by word:**
+
+- **Normal side** = the column that makes this account **bigger** (§2.4). Every account type has exactly one:
+  - `ASSET`, `EXPENSE` → normal side is **D**
+  - `LIABILITY`, `EQUITY`, `INCOME` → normal side is **C**
+- **Total on the normal side** = add up every amount ever written in that column. That's all the money that came **in**.
+- **Total on the other side** = add up every amount in the opposite column. That's all the money that went **out**.
+- **Balance** = money in − money out.
+
+So the one formula becomes two concrete ones, depending on the type:
+
+| Account type | Normal side | Other side | Balance = |
+|---|---|---|---|
+| `LIABILITY`, `EQUITY`, `INCOME` | C | D | **all C − all D** |
+| `ASSET`, `EXPENSE` | D | C | **all D − all C** |
+
+*Why it works this way:* for a customer account, C means money in, so C must be the plus part. For the bank's settlement account, D means money in, so D is the plus part. Same idea, mirrored.
+
+- Customer account (liability, normal side credit): **balance = credits − debits**
+- Settlement account (asset, normal side debit): **balance = debits − credits**
+
+*Example:* Agshin's account got credits of 100.00 and 20.00, and a debit of 30.00. Balance = (100 + 20) − 30 = **90.00 PLN**.
+
+> [!tip] 💡 In plain words: two columns, one subtraction
+> Think of each account as a pot with two columns, **D** and **C**. Add up each column, then subtract one total from the other. **Which** total you subtract from depends on the account type.
+>
+> **Customer account** (liability: money the bank owes): **balance = all C − all D.** C is money in, D is money out.
+>
+> Customer A from §5:
+>
+> | Entry | D | C |
+> |---|---|---|
+> | Example 1: deposit | | 100.00 |
+> | Example 2: transfer + fee | 31.00 | |
+> | **Total** | **31.00** | **100.00** |
+>
+> Balance = 100.00 − 31.00 = **69.00**
+>
+> **Bank's settlement account** (asset: money the bank has): the other way round, **balance = all D − all C.** After example 1: D 100.00, C 0 → **100.00**.
+>
+> **The service doesn't add up all lines every time** someone asks. It keeps the **current balance stored** on the account and updates that number in the same save as each new entry (FR-2, FR-5). The nightly check (FR-9) proves the stored number still equals the sum of all lines.
+
+A **negative** balance on a customer account would mean the customer owes the bank (an overdraft). Nostro doesn't offer overdrafts, so customer accounts may never go below 0 (FR-2, BR-2.9).
+
+### 2.6 Journal entry and posting
+
+- A **journal entry** (short: **entry**) is one business event, e.g. *"Agshin pays Leyla 30 PLN"*. It has a type, a reference and a date.
+- A **posting** is one **line** of an entry: *this account, this side, this amount*.
+
+An entry is like a **receipt**, and postings are the **lines on the receipt**. One entry always has 2 or more postings, and its debits equal its credits.
+
+*Example:* entry "Agshin pays Leyla 30 PLN"
+
+| Posting | Account | D | C |
+|---|---|---|---|
+| 1 | Agshin `CUST:123:AVAILABLE` | 3000 | |
+| 2 | Leyla `CUST:456:AVAILABLE` | | 3000 |
+| | **Total** | **3000** | **3000** ✅ |
+
+Agshin's account (liability) is debited → smaller. Leyla's is credited → bigger. Nothing was created or lost.
+
+### 2.7 Ledger account vs bank account
+
+These are **not** the same thing, and mixing them up causes confusion everywhere.
+
+| | Bank account | Ledger account |
+|---|---|---|
+| Lives in | `account-service` | `ledger-service` |
+| Who sees it | The customer: it has an IBAN, an owner and a name like "Main account" | Only the bank's systems |
+| Knows | Who owns it, its IBAN, whether it's open or blocked | Type, currency, balance, history |
+| How many | One per product the customer opens | One or more **per bank account**, plus the bank's own internal accounts |
+
+```mermaid
+flowchart LR
+    subgraph AS [account-service: what the customer sees]
+        BA["Bank account 123<br/>owner: Agshin<br/>IBAN PL61 1090 ...<br/>currency PLN"]
+    end
+    subgraph LS [ledger-service: the money behind it]
+        L1["CUST:123:AVAILABLE<br/>LIABILITY · PLN<br/>money he can spend"]
+        L2["CUST:123:HELD<br/>LIABILITY · PLN<br/>money blocked for a pending payment"]
+        BANK["BANK:SETTLEMENT:PLN<br/>ASSET · PLN<br/>the bank's own account"]
+    end
+    BA -- "has (Phase 1)" --> L1
+    BA -. "has (Phase 2)" .-> L2
+```
+
+The `BANK:...` accounts belong to Nostro itself and have no bank account in `account-service`.
+
+### 2.8 Money as whole numbers (minor units)
+
+Computers store decimal fractions like 0.1 inexactly when they use floating point. In a bank, one wrong grosz is a defect. So:
+
+- **Inside** the ledger, every amount is a whole number of the currency's **minor unit**: 12.34 PLN = `1234` grosze.
+- **On the API**, amounts travel as a **string** with the exact number of decimals: `"12.34"`, never the JSON number `12.34`.
+- Each currency has its own number of decimals (ISO 4217): PLN and EUR have 2, JPY has 0, BHD has 3. `"12.345"` PLN is invalid.
+
+### 2.9 Idempotency: the same request twice must move money once
+
+**The problem:** `payment-service` asks the ledger to post a transfer. The ledger saves it, but the answer gets lost on the network. `payment-service` doesn't know whether it worked, so it **retries**. Without protection, the customer pays twice.
+
+**The solution:** every write request carries an **idempotency key**, a unique ID chosen by the caller, like a ticket number (e.g. `pay-777`). The ledger remembers each key it has processed:
+
+| The ledger receives… | It answers… | Money moves? |
+|---|---|---|
+| A new key | Processes the request normally | Yes, once |
+| A key it has seen, **same** request | The **original** answer again | No |
+| A key it has seen, **different** request | An error (`LDG1004`): the caller has a bug | No |
+
+### 2.10 Concurrency: two requests at the same second
+
+Agshin has 50 PLN. He taps "send 40" on his phone and on his laptop at the **same second**. Both requests read "balance 50, that's enough", and both pay. Now he has −30, and the bank lost 30.
+
+This is called a **race condition** or **lost update**. The ledger must make the second request **wait** until the first is finished, so it sees 10 and is refused. How to do that is the hardest design question of the service (§12, question 2).
+
+### 2.11 Write in pen: immutability and reversal
+
+A saved entry is **never changed or deleted**. A mistake is corrected by adding a **new** entry that is its mirror image (a **reversal**): the same lines with debit and credit swapped. Both entries stay in the book, and their effects cancel out. That's exactly what a shop does with a refund: it doesn't delete the charge, it adds a refund line. FR-3 and FR-4 cover this.
+
+### 2.12 Glossary (quick reference)
+
+| Term | Plain meaning | Example |
+|---|---|---|
+| **Account code** | The unique, human-readable name of a ledger account | `CUST:123:AVAILABLE` |
+| **Account type** | What kind of money an account holds (§2.2) | `LIABILITY` |
+| **Allow negative** | Whether the account may go below 0. Customer accounts: never. | `false` |
+| **Audit trail** | The record of who did what and when, kept forever | "entry #42 created by payment-service at 10:15 UTC" |
+| **Balance** | How much is in an account now (§2.5) | 69.00 PLN |
+| **Balanced entry** | Debits = credits, for each currency, inside one entry | 3100 D = 3100 C |
+| **Business reference** | The ID of the business event in the calling service, to find it later | transfer ID `TRF-2026-000777` |
+| **Business type** | What kind of event the entry is | `TRANSFER_INTERNAL` |
+| **camt.053** | The standard daily bank-statement file a partner bank sends (Phase 3) | — |
+| **Chart of accounts** | The list of all ledger accounts and their types | §5.1 |
+| **Commit / rollback** | Make all changes of a database transaction final / throw them all away | — |
+| **Credit (C)** | The right-hand side of a posting (§2.4) | — |
+| **Cursor pagination** | Loading a long list in pages by saying "give me the items after *this one*", so new items don't shift pages | FR-6 |
+| **Debit (D)** | The left-hand side of a posting (§2.4) | — |
+| **Effective date** | The business day an entry counts for | 2026-10-19 |
+| **Hold** | Money blocked for a pending payment: not spendable, not gone yet (Phase 2) | hotel deposit on a card |
+| **Idempotency key** | The caller's ticket number that stops double processing (§2.9) | `pay-777` |
+| **Journal entry** | One business event in the ledger, with 2+ postings (§2.6) | "A pays B 30 PLN" |
+| **Ledger account** | One pot of money in the ledger (§2.7) | `BANK:INCOME:FEES:PLN` |
+| **Minor units** | The amount in the currency's smallest unit (§2.8) | 12.34 PLN = `1234` |
+| **Normal side** | The side that makes an account bigger (§2.4) | credit, for liabilities |
+| **Outbox** | A way to save "an event to publish" in the same transaction as the data (Phase 2) | FR-10 |
+| **Overdraft** | A customer account going below 0. Not allowed in Nostro. | — |
+| **Posting** | One line of an entry: account, side, amount (§2.6) | "D `CUST:123:AVAILABLE` 3000" |
+| **Standard error** | The one JSON error shape used by every Nostro service: `traceId`, `timestamp` and an `error` object | §8.3 |
+| **Reconciliation** | Comparing our books with the partner bank's statement, line by line (Phase 3) | FR-11 |
+| **Reversal** | A new entry that cancels an older one by swapping D and C (§2.11) | FR-4 |
+| **Running balance** | The balance right after a given posting, shown on a statement | "balance after: 69.00" |
+| **Settlement account** | Nostro's own money at the sponsor bank; real money enters and leaves through it | `BANK:SETTLEMENT:PLN` |
+| **Sponsor bank** | The licensed partner bank that connects Nostro to SEPA | — |
+| **Suspense account** | A parking account for money we can't match yet (Phase 3) | `BANK:SUSPENSE:PLN` |
+| **Transaction (database)** | A group of database changes that are saved all together or not at all | FR-2, BR-2.10 |
+
+---
+
+## 3. Who uses the ledger (actors)
+
+| Caller | What it does with the ledger | Phase |
+|---|---|---|
+| `account-service` | Creates ledger accounts when a customer opens a bank account; reads balances and statements for the app | 1 |
+| `payment-service` | Posts entries for deposits, transfers and fees; reverses wrong entries; later holds and releases money | 1 (holds: 2) |
+| Back-office staff (through a back-office app) | Look up entries; post manual corrections with a second person's approval | Later |
+| The ledger's own nightly job | Checks that the books add up (FR-9) | 2 |
+
+**Nobody else writes to the ledger's database.** Every other service uses the ledger's API only. The ledger never calls other services; it only answers.
+
+> [!info] Phase 1 tip for testers
+> In Phase 1, the deposit has no real source yet (SEPA comes in T35). Tests and the Postman collection play the role of `payment-service` and post `DEPOSIT` entries directly.
+
+---
+
+## 4. Architecture diagrams
+
+### 4.1 Where the ledger sits (context)
+
+Solid lines are Phase 1; dotted lines come later.
+
+```mermaid
+flowchart LR
+    client([Mobile / web app])
+    bo([Back-office])
+
+    subgraph nostro [Nostro, one Git repo]
+        cust[customer-service]
+        acc[account-service]
+        pay[payment-service]
+        led[[ledger-service]]
+        ledDb[(ledger DB<br/>PostgreSQL)]
+        kafka{{Kafka}}
+    end
+
+    bank([Sponsor bank / SEPA])
+
+    client --> acc
+    client --> pay
+    acc -- "create ledger accounts,<br/>read balances (REST)" --> led
+    pay -- "post entries, holds,<br/>reversals (REST)" --> led
+    led --> ledDb
+    cust -.-> acc
+    bo -.-> led
+    led -. "LedgerEntryPosted<br/>(Phase 2)" .-> kafka
+    pay -. "SEPA messages<br/>(T35+)" .-> bank
+```
+
+> [!tip] 💡 In plain words
+> - The **app never talks to the ledger directly.** It asks `account-service` (the front desk) or `payment-service` (the cashier), and they ask the ledger.
+> - The ledger is the **only one with a key to its database.**
+> - The ledger **only answers, never calls.** That's why it can be built and tested first, alone.
+> - **REST** = they talk with HTTP calls such as `POST /api/v1/...`. **Kafka** (later) is a notice board where the ledger will announce "money moved". **SEPA** is the European bank network.
+
+### 4.2 What happens when an entry is posted (FR-2)
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as payment-service
+    participant L as ledger-service
+    participant DB as ledger DB
+
+    P->>L: Post entry (Idempotency-Key, postings)
+    L->>L: Stage A, the request alone:<br/>≥2 postings, amounts > 0 with right decimals,<br/>known currencies, debits = credits
+    alt invalid
+        L-->>P: 400/422 standard error (e.g. LDG1002)
+    end
+    L->>DB: Begin transaction
+    L->>DB: Stage B: was this key used before?
+    alt same key, same content
+        L-->>P: 200, the original entry (no money moves)
+    else same key, different content
+        L-->>P: 422 LDG1004
+    end
+    L->>DB: Do all accounts exist, with matching currencies?
+    L->>DB: Read the affected balances (safely against parallel requests)
+    alt an account would go below 0
+        L->>DB: Rollback
+        L-->>P: 422 LDG2001
+    end
+    L->>DB: Save entry + postings + key, update balances
+    L->>DB: Commit (all or nothing)
+    L-->>P: 201, entry + new balances
+```
+
+> [!tip] 💡 In plain words: the careful cashier
+> 1. **Read the paper.** At least 2 lines? Amounts above 0? Real currencies? Money out = money in? If not: "bad request", stop. Nothing is saved.
+> 2. **Open the safe** (*begin transaction*). From now on, everything is saved or nothing is.
+> 3. **Seen this ticket number before?** Same request → it's a retry, give back the old answer, don't pay again. Different request → refuse.
+> 4. **Do the pots exist, in the right currency?**
+> 5. **Look at the balances and lock them**, so nobody else changes them at the same moment (§2.10).
+> 6. **Enough money?** If a customer would go below 0: close the safe without saving (*rollback*), answer "insufficient funds".
+> 7. **Write it down** and **close the safe** (*commit*). Now it's final.
+> 8. **Answer** with the entry and the new balances.
+
+### 4.3 The life of held money (FR-8, Phase 2)
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    AVAILABLE --> HELD: payment starts
+    HELD --> SETTLEMENT: payment settles
+    HELD --> AVAILABLE: payment fails
+    SETTLEMENT --> [*]
+```
+
+Each arrow is one normal journal entry. The ledger needs no special "hold" feature. Details in FR-8.
+
+---
+
+## 5. Business scenarios
+
+These scenarios are the shared language between developer, tester and business. Examples 1–3 are also the Phase 1 integration test (§11, item 2).
+
+### 5.1 Chart of accounts used in the scenarios
+
+All in PLN.
+
+| Code | Type | Normal side | Allow negative | Meaning |
+|---|---|---|---|---|
+| `CUST:A:AVAILABLE` | `LIABILITY` | Credit | No | Customer A's money |
+| `CUST:B:AVAILABLE` | `LIABILITY` | Credit | No | Customer B's money |
+| `BANK:SETTLEMENT:PLN` | `ASSET` | Debit | No | Nostro's money at the sponsor bank |
+| `BANK:INCOME:FEES:PLN` | `INCOME` | Credit | No | Fees Nostro earned |
+
+All four start at 0 (FR-1).
+
+### Example 1: customer A deposits 100.00 PLN
+
+Money arrives from outside at Nostro's settlement account, and Nostro now owes it to A.
+
+| Account | D | C |
+|---|---|---|
+| `BANK:SETTLEMENT:PLN` | 10000 | |
+| `CUST:A:AVAILABLE` | | 10000 |
+
+Debits 10000 = credits 10000 ✅. The settlement account (asset) grows by debit; A's account (liability) grows by credit.
+
+### Example 2: A sends 30.00 PLN to B, plus a 1.00 PLN fee
+
+```mermaid
+flowchart LR
+    A["CUST:A:AVAILABLE"] -- "30.00" --> B["CUST:B:AVAILABLE"]
+    A -- "1.00 fee" --> F["BANK:INCOME:FEES:PLN"]
+```
+
+| Account | D | C |
+|---|---|---|
+| `CUST:A:AVAILABLE` | 3100 | |
+| `CUST:B:AVAILABLE` | | 3000 |
+| `BANK:INCOME:FEES:PLN` | | 100 |
+
+Debits 3100 = credits 3100 ✅. One entry, three postings: the transfer and its fee succeed or fail **together**.
+
+### Example 3: A tries to send 80.00 PLN to B
+
+A has only 69.00. The entry is rejected with `LDG2001`, and **nothing** is saved: no entry, no postings, no balance change.
+
+### Balances after examples 1–3
+
+| Account | After 1 | After 2 | After 3 |
+|---|---|---|---|
+| `CUST:A:AVAILABLE` | 100.00 | 69.00 | 69.00 |
+| `CUST:B:AVAILABLE` | 0.00 | 30.00 | 30.00 |
+| `BANK:SETTLEMENT:PLN` | 100.00 | 100.00 | 100.00 |
+| `BANK:INCOME:FEES:PLN` | 0.00 | 1.00 | 1.00 |
+
+**Equation check (§2.2) after example 2:** assets 100.00 = liabilities (69.00 + 30.00) + income 1.00 ✅
+
+> [!question] 🧠 Your exercise
+> Work out the **reversal entry of example 2** with the recipe in FR-4. Write the 3 lines (account, D, C) and tell Claude. Then fill in what A's and B's balances become.
+
+### Example 4: a retry after a lost answer (what-if)
+
+Start: the state after example 2. `payment-service` posted example 2 with key `pay-002`, but the answer was lost. It sends exactly the same request again with `pay-002`.
+
+**Expected:** HTTP 200 with the **original** entry (same entry ID). Balances stay A 69.00, B 30.00. There's still only one entry in the book.
+
+*Variation:* the second request uses `pay-002` but with 40.00 instead of 30.00 → `LDG1004`, nothing changes.
+
+### Example 5: two payments at the same second (what-if)
+
+Start: A has 69.00, B has 30.00. Two requests arrive at the same moment, with different keys, each moving 40.00 from A to B.
+
+**Expected:** exactly **one** succeeds, the other gets `LDG2001`. Final: A 29.00, B 70.00. Never A −11.00.
+
+### Example 6: a wrong deposit is reversed
+
+See the story in FR-4: a 50.00 deposit to the wrong customer, corrected by a reversal. The balance returns to its old value, and both entries stay visible.
+
+---
+
+## 6. Functional requirements
+
+Each FR follows the same pattern: **why** the business needs it → **in plain words** → **inputs** → **business rules (BR)** → **output** → **errors** → **acceptance criteria (AC)**.
+
+### FR-1. Create a ledger account · Phase 1
+
+**Why:** every movement needs pots to move money between. When a customer opens a bank account, the ledger needs a pot for that customer's money.
+
+> [!tip] 💡 In plain words
+> Creating a ledger account = **making a new empty pot with a name tag.** The pot starts at 0, holds one currency only, and is never thrown away.
+
+**Inputs**
+
+| Field | Required | Meaning | Example |
+|---|---|---|---|
+| code | Yes | Unique name tag (see convention below) | `CUST:123:AVAILABLE` |
+| type | Yes | One of the 5 types (§2.2) | `LIABILITY` |
+| currency | Yes | ISO 4217 code | `PLN` |
+| allow negative | No (default **no**) | May the balance go below 0? | `false` |
+
+**Account code convention**
+
+| Pattern | Used for | Example |
+|---|---|---|
+| `CUST:{bankAccountId}:AVAILABLE` | A customer's spendable money | `CUST:123:AVAILABLE` |
+| `CUST:{bankAccountId}:HELD` | A customer's blocked money (Phase 2) | `CUST:123:HELD` |
+| `BANK:{PURPOSE}:{CURRENCY}` | Nostro's own accounts | `BANK:INCOME:FEES:PLN` |
+
+**Business rules**
+
+- **BR-1.1** The code is unique across the whole ledger. It may contain only capital letters, digits, `:`, `_` and `-`, up to 100 characters.
+- **BR-1.2** The **normal side** is derived from the type (§2.4). The caller doesn't send it.
+- **BR-1.3** A new account starts with balance **0**.
+- **BR-1.4** The currency must be a real ISO 4217 code. `XYZ` is rejected.
+- **BR-1.5** **Safe to retry:** creating an existing code again with the **same** type and currency returns the existing account, with no error and no second account.
+- **BR-1.6** Creating an existing code with a **different** type or currency is rejected. Something is wrong at the caller.
+- **BR-1.7** Customer accounts (`CUST:...`) must have allow negative = no.
+- **BR-1.8** Accounts are **never deleted**. (Closing an account so it takes no new postings comes later.)
+
+**Output:** the account with its code, type, normal side, currency, allow negative, balance (0) and creation time.
+
+**Errors:** `NOS1000`, `LDG1001`, `LDG2003` (§8.3).
+
+**Acceptance criteria**
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-1.1 | No account `CUST:123:AVAILABLE` | It's created as `LIABILITY`, `PLN` | 201; balance 0; normal side credit; allow negative false |
+| AC-1.2 | `CUST:123:AVAILABLE` exists as `LIABILITY`, `PLN` | The same request is sent again | 200; the same account; still only one account with that code |
+| AC-1.3 | `CUST:123:AVAILABLE` exists as `LIABILITY`, `PLN` | It's sent again with currency `EUR` | 409 `LDG2003`; the account is unchanged |
+| AC-1.4 | — | Currency `XYZ` | 400 `LDG1001`; nothing created |
+| AC-1.5 | — | Type missing, or type `SAVINGS` | 400 `NOS1000` |
+| AC-1.6 | — | A `CUST:...` code with allow negative = true | 400 `NOS1000` |
+| AC-1.7 | — | Code `cust 123` (lower case, space) | 400 `NOS1000` |
+
+---
+
+### FR-2. Post a journal entry · Phase 1 · ⭐ the heart of the service
+
+**Why:** every money movement in the bank (deposit, transfer, fee) is recorded here. If this is wrong, every balance is wrong.
+
+> [!tip] 💡 In plain words
+> An entry = **one money movement written down**, made of lines (postings). Each line says *which pot, out (D) or in (C), how much.* The ledger checks the paper, makes sure nobody goes below 0, and writes everything down **in one go**, or not at all.
+
+**Inputs**
+
+| Field | Required | Meaning | Example |
+|---|---|---|---|
+| idempotency key | Yes | The caller's ticket number (§2.9). Up to 100 characters. | `pay-777` |
+| business type | Yes | What happened. Phase 1 values: `DEPOSIT`, `TRANSFER_INTERNAL`, `FEE`. | `TRANSFER_INTERNAL` |
+| business reference | Yes | The caller's ID of this event, up to 100 characters. **Not unique:** one transfer may later produce several entries (hold, then settle). | `TRF-2026-000777` |
+| effective date | No (default: today, UTC) | The business day the entry counts for | `2026-10-19` |
+| postings | Yes, 2 or more | Each: account code, side (`D`/`C`), amount (value + currency) | see §2.6 |
+
+**Business rules: Stage A, checked on the request alone**
+
+- **BR-2.1** At least **2 postings**.
+- **BR-2.2** Every amount is **greater than 0**. The direction comes from the side, **never** from a minus sign.
+- **BR-2.3** Every amount has exactly the currency's number of decimals (§2.8), and the currency is a real ISO 4217 code.
+- **BR-2.4** The entry is **balanced per currency**: for each currency, total debits = total credits.
+- **BR-2.5** The business type is one of the allowed values. `REVERSAL` can't be posted here; only FR-4 creates reversals.
+- **BR-2.6** The effective date isn't in the future.
+
+**Business rules: Stage B, checked inside the transaction**
+
+- **BR-2.7** **Idempotency** (§2.9): same key + same content → return the original entry, nothing moves. Same key + different content → `LDG1004`. "Same content" means the same business type, business reference, effective date and postings.
+- **BR-2.8** All accounts exist, and each posting's currency equals its account's currency.
+- **BR-2.9** **No overdraft:** after the entry, no account with allow negative = no may be below 0. If one would be, the **whole** entry is rejected (`LDG2001`). The check uses each account's **net** effect, so the same account may appear on more than one line.
+- **BR-2.10** **All or nothing:** the entry, its postings, the idempotency key and all balance changes are saved in **one** database transaction. A half-written entry never exists.
+- **BR-2.11** **Concurrency:** 100 entries hitting the same account at the same moment give the **exact** correct final balance. No lost updates, and no request fails because of a deadlock. (This is the T15 test, the most important test in the project.)
+- **BR-2.12** **Audit:** every entry records when it was created (UTC) and which service or user created it.
+
+**Output:** the entry (ID, business type, reference, effective date, created at, postings) and the **new balances** of the affected accounts.
+
+**Errors:** `NOS1000`, `LDG1001`, `LDG1002`, `LDG3001`, `LDG1003`, `LDG2001`, `LDG1004` (§8.3).
+
+> [!warning] ⚠️ Trap: negative amounts
+> "−30" for money out is how a banking app **displays** it. In the ledger it's always **D 3000**. A posting with amount `-30.00` is invalid (BR-2.2).
+
+**Acceptance criteria** (accounts and balances from §5.1)
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-2.1 | All accounts at 0 | Example 1 is posted | 201; settlement 100.00, A 100.00 |
+| AC-2.2 | State after example 1 | Example 2 is posted | 201; A 69.00, B 30.00, fees 1.00 |
+| AC-2.3 | — | An entry with only 1 posting | 400 `NOS1000`; nothing saved |
+| AC-2.4 | — | A posting with amount `0.00` or `-5.00` | 400 `NOS1000` |
+| AC-2.5 | — | Amount `"12.345"` in PLN | 400 `NOS1000` |
+| AC-2.6 | — | D 3000, C 2900 | 422 `LDG1002`; nothing saved |
+| AC-2.7 | `CUST:A:AVAILABLE` is PLN | A posting on it in `EUR` | 422 `LDG1003` |
+| AC-2.8 | — | A posting on `CUST:ZZZ:AVAILABLE` (doesn't exist) | 422 `LDG3001` |
+| AC-2.9 | A has 69.00 | Example 3 (80.00 to B) | 422 `LDG2001`; **no** balance changed, no entry saved |
+| AC-2.10 | Example 2 posted with key `pay-002` | The same request, same key | 200; same entry ID; balances unchanged; one entry in the book |
+| AC-2.11 | Example 2 posted with key `pay-002` | Key `pay-002`, amount 40.00 | 422 `LDG1004`; nothing changes |
+| AC-2.12 | A has 69.00 | Two parallel requests of 40.00 each, different keys | Exactly one 201 and one `LDG2001`; A 29.00 |
+| AC-2.13 | A has 1,000.00, B has 0 | 100 parallel transfers of 1.00 from A to B | All succeed; A 900.00, B 100.00, **every run** |
+| AC-2.14 | — | Business type `REVERSAL` | 400 `NOS1000` |
+| AC-2.15 | — | Effective date tomorrow | 400 `NOS1000` |
+
+---
+
+### FR-3. Entries are immutable · Phase 1
+
+**Why:** auditors and the regulator must be able to see every change ever made. Changing history in a bank is a serious finding, and it destroys the proof that balances are right.
+
+> [!tip] 💡 In plain words
+> **Write in pen, never use an eraser.** Once saved, an entry can't be changed or deleted by anyone, through any door. A mistake is fixed by adding a new entry (FR-4).
+
+**Business rules**
+
+- **BR-3.1** No API operation updates or deletes an entry or a posting.
+- **BR-3.2** Even the service's own database user can't UPDATE or DELETE entries or postings. The database itself refuses, so a bug or a hurried developer can't do it either.
+- **BR-3.3** The only way to correct an entry is a reversal (FR-4), followed by a new correct entry if needed.
+- **BR-3.4** The **stored balance** of an account does change. That's allowed: it isn't history, it's a summary of history (FR-5).
+
+**Acceptance criteria**
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-3.1 | An entry exists | Any HTTP method tries to change or delete it | The API offers no such operation (405 or 404) |
+| AC-3.2 | Connected as the app's database user | UPDATE or DELETE on an entry or posting | The database rejects it with a permission error |
+
+---
+
+### FR-4. Reverse an entry · Phase 1
+
+**Why:** people and systems make mistakes: a deposit booked to the wrong customer, a fee charged twice. The bank must undo the money effect **without** erasing history (FR-3).
+
+> [!tip] 💡 In plain words
+> A reversal is a **new** entry that is the **mirror image** of a wrong one: same accounts, same amounts, **D and C swapped**. The wrong entry stays in the book, and the two cancel each other out. Real life: a shop that charged you by mistake doesn't delete the charge; it posts a refund. Your statement shows both lines, and the net is 0.
+
+**The recipe (always the same 3 steps)**
+
+1. Copy **every** line of the wrong entry.
+2. On each line, move the amount to the **other column**: D → C, C → D. Don't change accounts or amounts.
+3. Save it as a new entry: business type `REVERSAL`, linked to the original entry's ID, with a reason.
+
+**Inputs**
+
+| Field | Required | Meaning | Example |
+|---|---|---|---|
+| entry ID | Yes | The entry to reverse | `41` |
+| reason | Yes, 3–255 characters | Why, for the audit trail | `wrong customer` |
+| idempotency key | Yes | As in FR-2 | `rev-41-1` |
+
+**Business rules**
+
+- **BR-4.1** The ledger builds the reversal itself with the recipe. The caller doesn't send postings.
+- **BR-4.2** The reversal keeps the original's **business reference**, so searching by reference shows both entries. Its effective date is **today**, the day the correction happens.
+- **BR-4.3** An entry can be reversed **only once** (`LDG2002`).
+- **BR-4.4** A reversal can't itself be reversed (`LDG2004`). To redo the right thing, post a fresh normal entry.
+- **BR-4.5** The no-overdraft rule (BR-2.9) still applies. If the customer has already spent the money, the reversal is rejected, and a human decides (a back-office case, later).
+- **BR-4.6** Idempotency, all-or-nothing, concurrency and audit work exactly as in FR-2.
+- **BR-4.7** Both entries show the link: the original says "reversed by #42", the reversal says "reverses #41".
+
+**Story** (deliberately different from example 2, so the exercise in §5 stays yours). A deposit of 50.00 PLN was booked to Agshin by mistake. It belonged to someone else.
+
+| Entry #41 `DEPOSIT` (the mistake) | D | C |
+|---|---|---|
+| `BANK:SETTLEMENT:PLN` | 5000 | |
+| Agshin `CUST:123:AVAILABLE` | | 5000 |
+
+| Entry #42 `REVERSAL` of #41, reason "wrong customer" | D | C |
+|---|---|---|
+| `BANK:SETTLEMENT:PLN` | | 5000 |
+| Agshin `CUST:123:AVAILABLE` | 5000 | |
+
+| Moment | Agshin's balance | What the book shows |
+|---|---|---|
+| Before | 20.00 | — |
+| After #41 (mistake) | 70.00 | #41 |
+| After #42 (reversal) | 20.00 | #41 **and** #42 |
+
+```mermaid
+flowchart LR
+  E41["Entry #41 DEPOSIT<br/>D Settlement 5000<br/>C Agshin 5000"] -- "reversed by" --> E42["Entry #42 REVERSAL<br/>D Agshin 5000<br/>C Settlement 5000"]
+  E42 -. "reverses" .-> E41
+```
+
+**Why each rule exists**
+
+- *Only once:* reversing #41 twice would take 50 from Agshin twice, and that money never existed.
+- *No reversal of a reversal:* it would just bring the mistake back.
+- *No overdraft:* if Agshin already spent 20 of the 50, the reversal would push him to −30. The bank must decide how to recover it; the ledger mustn't silently create a debt.
+- *Own idempotency key:* if the caller's network drops and it sends "reverse #41" again, there must not be a second reversal.
+
+> [!warning] ⚠️ Traps
+> - Flipping only **some** lines: the reversal won't balance.
+> - Using **negative amounts** instead of swapping sides.
+> - **Editing #41** to fix it (FR-3: pen, no eraser).
+
+**Errors:** `LDG3002`, `LDG2002`, `LDG2004`, `LDG2001`, `LDG1004`, `NOS1000` (§8.3).
+
+**Acceptance criteria**
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-4.1 | Agshin 20.00; entry #41 posted (Agshin 70.00) | #41 is reversed with a reason | 201; new entry #42 `REVERSAL` with sides swapped; Agshin 20.00; #41 unchanged and shows "reversed by #42" |
+| AC-4.2 | #41 already reversed | Reverse #41 again, **new** key | 409 `LDG2002`; nothing changes |
+| AC-4.3 | #41 reversed with key `rev-41-1` | The same request, same key | 200; the same #42; still one reversal |
+| AC-4.4 | #42 is a reversal | Reverse #42 | 422 `LDG2004` |
+| AC-4.5 | #41 posted, then Agshin spent 60.00 (balance 10.00) | Reverse #41 | 422 `LDG2001`; nothing changes |
+| AC-4.6 | — | Reverse entry 999999 (doesn't exist) | 404 `LDG3002` |
+| AC-4.7 | — | Reverse without a reason | 400 `NOS1000` |
+
+---
+
+### FR-5. Get an account's balance · Phase 1
+
+**Why:** the app shows the balance every time a customer opens it. It must be right **and** fast.
+
+> [!tip] 💡 In plain words
+> "How much is in this pot right now?" Don't add up 10,000 old lines on every app opening. Keep the **current number written on the pot**, and update it in the same save as every new entry. The nightly check (FR-9) makes sure that number still equals the sum of all lines.
+
+**Business rules**
+
+- **BR-5.1** Returns the account's code, type, currency, **current balance**, and the time it was read.
+- **BR-5.2** One fast read: the balance is **stored**, and updated in the same transaction as the postings (BR-2.10). It is never calculated from all postings on request.
+- **BR-5.3** The stored balance always equals the sum of the account's postings by the formula in §2.5 (checked by FR-9).
+- **BR-5.4** The balance is shown with its normal-side sign: a positive number means the account holds money of its kind.
+
+**Acceptance criteria**
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-5.1 | State after example 2 | Get A's balance | 69.00 PLN |
+| AC-5.2 | — | Get an unknown account code | 404 `LDG3001` |
+| AC-5.3 | Any state | Sum all postings of A by the §2.5 formula | Equals A's stored balance |
+
+---
+
+### FR-6. List an account's postings (statement) · Phase 1
+
+**Why:** customers see their history in the app; support staff answer "where did my money go?" with it.
+
+> [!tip] 💡 In plain words
+> This is the list you see in a banking app:
+>
+> | Date | What | Amount | Balance after |
+> |---|---|---|---|
+> | 18 Oct | Transfer | −31.00 | 69.00 |
+> | 17 Oct | Deposit | +100.00 | 100.00 |
+>
+> The ledger gives the raw facts (side D/C, amount, running balance). Turning **D on a customer account** into "−31.00", and the reference into "Transfer to Leyla", is the job of `account-service` or the app, because the ledger doesn't know Leyla.
+
+**Business rules**
+
+- **BR-6.1** For each posting it returns: entry ID, business type, business reference, side, amount, effective date, created at, and the **running balance** (the account's balance right after this posting).
+- **BR-6.2** Order: **newest first**, in the order postings were written.
+- **BR-6.3** **Cursor pagination** (blueprint §5.4): default 20 items, maximum 100 per page. The next page is asked for as "items older than *this* one", so new postings arriving while the user scrolls cause **no duplicates and no gaps**.
+- **BR-6.4** Optional filter: a date range on created-at date (inclusive).
+- **BR-6.5** An account with no postings returns an empty list, not an error.
+
+**Acceptance criteria**
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-6.1 | State after example 2 | Statement of A | 2 lines: newest D 3100 with running balance 69.00, then C 10000 with 100.00 |
+| AC-6.2 | A has 25 postings | Page 1, size 20 | 20 newest lines and a cursor for the next page |
+| AC-6.3 | Page 1 was read; then 3 new postings arrive | Page 2 with the cursor from page 1 | The 5 oldest lines: no line repeated, none missing |
+| AC-6.4 | A brand-new account | Statement | Empty list, 200 |
+| AC-6.5 | — | Page size 500 | 400 `NOS1000` |
+
+---
+
+### FR-7. Get one entry · Phase 1
+
+**Why:** `payment-service` needs to ask "what did you post for transfer X?", for example after a timeout, and support staff need to see an entry in full.
+
+**Business rules**
+
+- **BR-7.1** By entry ID: returns the full entry with all postings, business type and reference, effective date, created at, created by, and its reversal links ("reverses #…" / "reversed by #…").
+- **BR-7.2** By business reference: returns **all** entries with that reference (usually one; a reversed one gives two). An unknown reference returns an empty list.
+
+**Acceptance criteria**
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-7.1 | Example 2 posted | Get it by ID | All 3 postings, type `TRANSFER_INTERNAL`, its reference |
+| AC-7.2 | #41 and its reversal #42 | Search by #41's business reference | Both entries, each linked to the other |
+| AC-7.3 | — | Get entry 999999 | 404 `LDG3002` |
+
+---
+
+### FR-8. Holds: reserve money for a pending payment · Phase 2
+
+**Why:** a payment to another bank (SEPA) takes time. Between "sent" and "confirmed", the customer must not spend the same money again, but the money hasn't left the bank yet either.
+
+> [!tip] 💡 In plain words
+> Like a hotel **blocking** money on your card at check-in. Each customer has two pots: `AVAILABLE` (can spend) and `HELD` (blocked). Payment starts: AVAILABLE → HELD. Payment succeeds: HELD → the bank's settlement account (now it's really gone). Payment fails: HELD → AVAILABLE (you get it back).
+
+- **BR-8.1** Each step is a normal FR-2 entry with its own business type (to be named in Phase 2). No special mechanism.
+- **BR-8.2** The customer's spendable balance = the balance of `CUST:{id}:AVAILABLE`.
+
+### FR-9. Nightly self-check · Phase 2
+
+**Why:** even with all the rules, bugs happen. The bank must find a wrong book **before** a customer or auditor does.
+
+Every night, the service checks its own books and raises an **alert** if any check fails:
+
+1. For each currency, total debits = total credits across the whole ledger.
+2. For each account, stored balance = the sum of its postings (BR-5.3).
+3. No account with allow negative = no is below 0.
+
+### FR-10. Publish events · Phase 2 (needs Kafka, T33)
+
+**Why:** other services (notifications, analytics, AML monitoring) want to react when money moves, without asking the ledger again and again.
+
+- **BR-10.1** After an entry is committed, the ledger publishes `LedgerEntryPosted` (entry ID, business reference, postings).
+- **BR-10.2** The event is saved in the **same transaction** as the entry (the *outbox pattern*), so it's never lost, and never sent for an entry that was rolled back.
+- **BR-10.3** An event may arrive **more than once**; consumers must handle duplicates.
+
+### FR-11. Reconciliation with the sponsor bank · Phase 3
+
+**Why:** Nostro's settlement account must match the real account at the sponsor bank, to the grosz, every day.
+
+Import the daily `camt.053` statement, match each line to a posting, and put unmatched items into a `SUSPENSE` account for a human to resolve (blueprint §6.5). Out of scope until payments with the sponsor bank exist (T35+).
+
+---
+
+## 7. Requirements at a glance
+
+| FR | Name | Phase | Main callers |
+|---|---|---|---|
+| FR-1 | Create a ledger account | 1 | `account-service` |
+| FR-2 | Post a journal entry ⭐ | 1 | `payment-service` |
+| FR-3 | Entries are immutable | 1 | (rule for all) |
+| FR-4 | Reverse an entry | 1 | `payment-service`, later back-office |
+| FR-5 | Get a balance | 1 | `account-service` |
+| FR-6 | Statement | 1 | `account-service` |
+| FR-7 | Get one entry | 1 | `payment-service`, back-office |
+| FR-8 | Holds | 2 | `payment-service` |
+| FR-9 | Nightly self-check | 2 | (internal job) |
+| FR-10 | Publish events | 2 | (Kafka consumers) |
+| FR-11 | Reconciliation | 3 | (internal) |
+
+---
+
+## 8. API (contract level)
+
+### 8.1 Operations
+
+REST, JSON, paths under `/api/v1` (blueprint §5.4). The architect proposed these URLs on 2026-11-01, because the owner asked for them. The request and response bodies in §8.4 are **examples**. Change them when you build each endpoint (roadmap step 3).
+
+| Operation | FR | Method and URL | Called by |
+|---|---|---|---|
+| Create account | FR-1 | `POST /api/v1/accounts` | `account-service`, setup of `BANK:` accounts |
+| Get account + balance | FR-5 | `GET /api/v1/accounts/{code}` | `account-service`, the app (through it) |
+| Account statement | FR-6 | `GET /api/v1/accounts/{code}/postings` | `account-service`, back-office |
+| Post entry | FR-2 | `POST /api/v1/journal-entries` + header `Idempotency-Key` | `payment-service` |
+| Get entry | FR-7 | `GET /api/v1/journal-entries/{id}`, or `GET /api/v1/journal-entries?reference=...` | `payment-service`, back-office |
+| Reverse entry | FR-4 | `POST /api/v1/journal-entries/{id}/reversals` + header `Idempotency-Key` | back-office, `payment-service` |
+
+Three rules behind the names:
+
+1. **Plural nouns, and the verb is the HTTP method.** The URL says `accounts`, never `createAccount`.
+2. **No `PUT`, `PATCH` or `DELETE` anywhere.** Entries are immutable (FR-3) and accounts are never deleted (BR-1.8).
+3. **Accounts are found by `code`**, entries by `id`. The URL says `journal-entries` because the table is `journal_entry` and the class is `JournalEntry`. One name everywhere.
+
+### 8.2 Rules for every endpoint
+
+- **Money on the wire:** `{"value": "30.00", "currency": "PLN"}`. The value is a **string** with exactly the currency's decimals, never a JSON number (§2.8).
+- **Times:** UTC, ISO 8601 (`2026-10-19T10:15:00Z`). Dates: `2026-10-19`.
+- **Errors:** one standard error shape for every error (§8.3). It always has a stable `code` and a `category`. The text may change. The code may not.
+- **The idempotency key goes in the header** `Idempotency-Key`, not in the body. It is not business data. It only says "this is the same request as before". With the key in the header, the ledger compares the body as it is.
+- **A missing or empty key gives `400`,** and nothing is processed. The key is at most 100 characters. This applies to `POST /journal-entries` and to the reversal.
+- **`POST /accounts` has no key.** The account `code` is unique, so it does the same job (BR-1.5).
+
+### 8.3 Error codes
+
+Every error has a **code** made of three letters and four digits, with no dash, for example `LDG2001`.
+
+- The **three letters** say who owns the code. `LDG` is the ledger only. `NOS` is a **common** code: every Nostro service uses the same `NOS` code for the same problem.
+- The **first digit** is the category: `1` VALIDATION, `2` BUSINESS, `3` NOT_FOUND, `4` SYSTEM.
+- The **number never changes**. The **name** in the second column is only for people. It is the name used in the Java enum. Callers read the number.
+- The HTTP statuses are a proposal; confirm or change them in your API design.
+
+| Code      | Name                   | HTTP                            | When                                                                                                                                    | What the caller should do                                                    |
+| --------- | ---------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `LDG1001` | UNKNOWN_CURRENCY       | 400                             | Not an ISO 4217 code                                                                                                                    | Fix the request                                                              |
+| `LDG1002` | UNBALANCED_ENTRY       | 422                             | Debits ≠ credits in some currency                                                                                                       | Fix the caller's bug                                                         |
+| `LDG1003` | CURRENCY_MISMATCH      | 422                             | Posting currency ≠ account currency                                                                                                     | Fix the caller's bug                                                         |
+| `LDG1004` | IDEMPOTENCY_KEY_REUSED | 422                             | Same key, different content                                                                                                             | Fix the caller: it reuses keys                                               |
+| `LDG2001` | INSUFFICIENT_FUNDS     | 422                             | An account would go below 0                                                                                                             | Tell the customer; a business outcome, not a bug                             |
+| `LDG2002` | ALREADY_REVERSED       | 409                             | The entry has already been reversed                                                                                                     | Nothing to do; look up the existing reversal                                 |
+| `LDG2003` | ACCOUNT_CODE_CONFLICT  | 409                             | The code exists with a different type or currency                                                                                       | Investigate; never auto-retry                                                |
+| `LDG2004` | REVERSAL_NOT_ALLOWED   | 422                             | Trying to reverse a reversal                                                                                                            | Post a new normal entry instead                                              |
+| `LDG3001` | ACCOUNT_NOT_FOUND      | 404 on GET, 422 inside an entry | Unknown account code                                                                                                                    | Create the account first, or fix the code                                    |
+| `LDG3002` | ENTRY_NOT_FOUND        | 404                             | Unknown entry ID                                                                                                                        | Check the ID                                                                 |
+| `NOS1000` | VALIDATION_FAILED      | 400                             | A field is missing or malformed: amount ≤ 0, wrong decimals, fewer than 2 postings, bad code format, unknown business type, future date | Fix the request; don't retry as is                                           |
+| `NOS1001` | MALFORMED_REQUEST      | 400                             | The body cannot be read: broken JSON, wrong type for a field, an empty body                                                             | Fix the request; don't retry as is                                           |
+| `NOS1002` | METHOD_NOT_ALLOWED     | 405                             | The URL exists, but not with this HTTP method (for example `GET /accounts`)                                                             | Use the right method                                                         |
+| `NOS1003` | UNSUPPORTED_MEDIA_TYPE | 415                             | The body is not JSON (`Content-Type` is missing or wrong)                                                                               | Send `application/json`                                                      |
+| `NOS3001` | ENDPOINT_NOT_FOUND     | 404                             | The URL does not exist                                                                                                                  | Check the URL                                                                |
+| `NOS4001` | INTERNAL_ERROR         | 500                             | A bug or an unexpected failure inside the ledger                                                                                        | Retry later with the **same** key; if it keeps failing, tell the ledger team |
+| `NOS4002` | SERVICE_UNAVAILABLE    | 503 (with `Retry-After`)        | The database is down or the ledger is overloaded                                                                                        | Retry later with the **same** key                                            |
+
+**One standard error.** Every error from the ledger has the same shape, on every endpoint. The shape never changes. Only the information inside it changes. The same shape is used by all Nostro services.
+
+```json
+HTTP/1.1 422 Unprocessable Entity
+Content-Type: application/json
+
+{ "traceId": "4bf92f3577b34da6",
+  "timestamp": "2026-11-01T10:15:00Z",
+  "error": {
+    "status": "422",
+    "code": "LDG2001",
+    "category": "BUSINESS",
+    "details": [
+      { "target": "account:CUST:A:AVAILABLE",
+        "violation": "WOULD_GO_BELOW_ZERO",
+        "message": "The balance would be negative." } ] } }
+```
+
+**Outside `error`**
+
+| Field | Meaning |
+|---|---|
+| `traceId` | Lets support find this request in the logs. It is also sent in a response header on every answer, good or bad. |
+| `timestamp` | When the error happened (UTC). |
+
+**Inside `error`: always present**
+
+| Field | Meaning |
+|---|---|
+| `status` | The HTTP status, copied into the body, as **text** (for example `"422"`). The real HTTP status line stays a number. |
+| `code` | The stable name. Callers read this. It never changes (§8.5). |
+| `category` | The group: `VALIDATION`, `BUSINESS`, `NOT_FOUND` or `SYSTEM`. |
+| `details` | A list. It is `[]` when there is nothing to add. |
+
+There is **no** top-level `message`. `code` says what kind of problem it is, and `details` says which one exactly. The only text a caller gets is the fixed `message` of each `details` item.
+
+**Each item in `details`: always the same three fields**
+
+| Field | Meaning |
+|---|---|
+| `target` | What is wrong or involved. It is written as `where:name`. Split it at the **first** colon. |
+| `violation` | A short fixed word, in capital letters. It comes from the list below. |
+| `message` | One sentence for developers. It is **fixed for each `violation`**: the text is in the list below. |
+
+The "where" in `target` is one of `header`, `body`, `path`, `query`, `account`, `entry` or `currency`. Examples: `header:Idempotency-Key`, `body:postings[1].amount.value`, `account:CUST:A:AVAILABLE`, `entry:42`, `currency:PLN`. Account codes contain colons, but the first colon always comes right after the "where" word, so it stays clear.
+
+**The four categories**
+
+- `VALIDATION`: the request itself is wrong. It is a bug at the caller. Fix it and do not send it again as it is. Codes: `NOS1000`, `LDG1001`, `LDG1002`, `LDG1003`, `LDG1004`, `NOS1001`, `NOS1002`, `NOS1003`.
+- `BUSINESS`: the request is fine, but a rule says no. Do not retry. The customer may see the result. Codes: `LDG2001`, `LDG2003`, `LDG2002`, `LDG2004`.
+- `NOT_FOUND`: the account or the entry does not exist. Codes: `LDG3001`, `LDG3002`, `NOS3001`.
+- `SYSTEM`: the ledger failed. Send the same request again with the same key. Codes: `NOS4001`, `NOS4002`.
+
+**What goes into `details`, by code**
+
+For a wrong field (`NOS1000`, `LDG1001`), there is one item per wrong field. The `violation` is one of the field violations in the list below.
+
+```json
+"details": [
+  { "target": "header:Idempotency-Key", "violation": "REQUIRED", "message": "A value is required." },
+  { "target": "body:postings[1].amount.value", "violation": "WRONG_DECIMALS", "message": "The number of decimals does not match the currency." } ]
+```
+
+**The violation list and its messages**
+
+The message is a business decision, not a developer's choice. The same problem gets the **same text** in every Nostro service and every endpoint. A developer does not write their own text in a validation annotation. The code holds the text in one place only: a single messages file, and the annotation points to it by key.
+
+- A text may have a **placeholder** in `{curly braces}`. It is filled with a limit or a value that **we** own, never with a value the caller sent. So the rule "an error never repeats the values the caller sent" still holds.
+- `target` already says **which** field is wrong, so the text does not name the field.
+- A new violation is added to this list first, with its text. Then the code follows.
+- Who owns it: `NOS` violations are common to all Nostro services. `LDG` violations are the ledger's own. (Today all of them are written in the ledger's list; the common ones move to the shared library with NOS-001.)
+
+*Field violations* (used with `NOS1000` and `LDG1001`):
+
+| `violation`           | Owner | When                                                                                                                       | `message`                                             |
+| --------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| `REQUIRED`            | `NOS` | The value is missing, empty or only spaces                                                                                 | `A value is required.`                                |
+| `INVALID_FORMAT`      | `NOS` | The value is there, but its characters or shape are wrong (for example a code with a space or a lower-case letter)         | `The value has the wrong format.`                     |
+| `TOO_LONG`            | `NOS` | A text is longer than the limit (for example a code over 100 characters)                                                   | `The value must be at most {max} characters long.`    |
+| `OUT_OF_RANGE`        | `NOS` | A number or a count is outside what is allowed (for example amount ≤ 0, fewer than 2 postings, a future date)              | `The value is outside the allowed range.`             |
+| `UNKNOWN_VALUE`       | `NOS` | The value is not in a **long** list of allowed ones, too long to show (for example currency `XYZ`)                         | `The value is not one of the allowed values.`         |
+| `NOT_ONE_OF`          | `NOS` | The value is not in a **short, closed** list of allowed ones, so the list is shown (for example type `SAVINGS`)            | `The value must be one of: [{values}].`               |
+| `WRONG_DECIMALS`      | `NOS` | The number of decimals does not fit the currency                                                                           | `The number of decimals does not match the currency.` |
+| `INVALID_COMBINATION` | `NOS` | Each value is fine alone, but they cannot be used together (for example a `CUST:` code with allow negative = true, BR-1.7) | `These values cannot be used together.`               |
+
+*Business and rule violations* (one per code, see the table after this list):
+
+| `violation` | Owner | `message` |
+|---|---|---|
+| `DEBIT_NOT_EQUAL_CREDIT` | `LDG` | `Debits and credits are not equal.` |
+| `DIFFERENT_FROM_ACCOUNT` | `LDG` | `The currency is different from the account's currency.` |
+| `CONTENT_DIFFERS` | `LDG` | `This key was already used with different content.` |
+| `WOULD_GO_BELOW_ZERO` | `LDG` | `The balance would be negative.` |
+| `TYPE_DIFFERS` | `LDG` | `The account exists with a different type.` |
+| `CURRENCY_DIFFERS` | `LDG` | `The account exists with a different currency.` |
+| `ALREADY_REVERSED` | `LDG` | `The entry was already reversed by entry {reversalEntryId}.` |
+| `IS_A_REVERSAL` | `LDG` | `A reversal cannot be reversed.` |
+| `NOT_FOUND` | `NOS` | `The item does not exist.` |
+
+If two violations on **different** fields are found in one request, `details` lists both. If one field breaks two rules (for example it is too long **and** has a bad character), the field gets **one** item: the first of these that applies: `REQUIRED`, `TOO_LONG`, `INVALID_FORMAT`.
+
+For the other codes, there is one item with this `target` and `violation`:
+
+| Code | `target` | `violation` |
+|---|---|---|
+| `LDG1002` | `currency:PLN` | `DEBIT_NOT_EQUAL_CREDIT` |
+| `LDG1003` | `body:postings[0].amount.currency` | `DIFFERENT_FROM_ACCOUNT` |
+| `LDG1004` | `header:Idempotency-Key` | `CONTENT_DIFFERS` |
+| `LDG2001` | `account:CUST:A:AVAILABLE` | `WOULD_GO_BELOW_ZERO` |
+| `LDG2003` | `account:CUST:123:AVAILABLE` | `TYPE_DIFFERS` and/or `CURRENCY_DIFFERS` (one item for each difference; if both differ, two items, `TYPE_DIFFERS` first) |
+| `LDG2002` | `entry:41` | `ALREADY_REVERSED` (the `message` names the reversal entry) |
+| `LDG2004` | `entry:42` | `IS_A_REVERSAL` |
+| `LDG3001` | `account:CUST:ZZZ:AVAILABLE` | `NOT_FOUND` |
+| `LDG3002` | `entry:999999` | `NOT_FOUND` |
+| `NOS1001`, `NOS1002`, `NOS1003`, `NOS3001`, `NOS4001`, `NOS4002` | none: `details` is `[]` | |
+
+A system error looks like this:
+
+```json
+{ "traceId": "4bf92f3577b34da6",
+  "timestamp": "2026-11-01T10:15:00Z",
+  "error": {
+    "status": "500",
+    "code": "NOS4001",
+    "category": "SYSTEM",
+    "details": [] } }
+```
+
+**Rules for the content**
+
+- The `message` in each `details` item is for developers. The app shows the customer its own text, chosen by `code`. The cause of a system error stays in the log, and `traceId` leads to it.
+- An error never shows SQL, class names, stack traces or secrets. Those stay in the logs, and `traceId` leads to them.
+- An error never repeats the values the caller sent.
+- New optional fields may be added later. Callers ignore fields they do not know (§8.5).
+- In the code, one `ErrorCode` list holds each code (number and name), its category and its status. The `NOS` codes sit in their own package that does not import ledger classes, so they can later move to a shared library (ticket NOS-001). One error handler builds this answer. Nothing else builds errors.
+
+**When the ledger does not process the request**
+
+| What happened | What the caller sees | Was money moved? | What the caller does |
+|---|---|---|---|
+| The request is wrong | `400` | No | Fix the request. Do not send it again as it is. |
+| A business rule says no | `409` or `422` | No | This is a normal answer. Do not retry. Tell the customer. |
+| The ledger broke inside | `500 NOS4001` | No. An entry is saved fully or not at all (BR-2.10). | Send it again with the same key. |
+| The database is down or busy | `503 NOS4002` | No | Wait, then send it again with the same key. |
+| No answer at all (timeout) | nothing | **Unknown.** The entry may be saved, or not. | Send the same request again with the same key. The ledger never makes a second entry (§2.9). |
+
+> [!tip] 💡 In plain words
+> This is why the idempotency key exists. If the answer is lost, the caller cannot know what happened. So it asks again with the same key.
+
+### 8.4 The endpoints, one by one
+
+Each endpoint has four parts: the **business idea** (why it exists and who calls it), the **technical idea** (how it works inside), an **example** and a **diagram**. The rules themselves stay in §6.
+
+```mermaid
+flowchart LR
+  AS["account-service"] -- "create account,<br/>read balance and statement" --> L
+  PS["payment-service"] -- "post entry, get entry,<br/>reverse entry" --> L
+  BO["back-office app"] -- "statement, get entry,<br/>reverse entry" --> L
+  L["ledger-service<br/>/api/v1"] --> DB[("ledger DB")]
+```
+
+| Endpoint | Success | Main errors | Safe to send again because |
+|---|---|---|---|
+| `POST /accounts` | 201 new, 200 already there | 400, 409 | the `code` is unique (BR-1.5) |
+| `GET /accounts/{code}` | 200 | 404 | a read changes nothing |
+| `GET /accounts/{code}/postings` | 200 | 400, 404 | a read changes nothing |
+| `POST /journal-entries` | 201 new, 200 same request again | 400, 422 | the `Idempotency-Key` header (§2.9) |
+| `GET /journal-entries/{id}` and `?reference=` | 200 | 404 | a read changes nothing |
+| `POST /journal-entries/{id}/reversals` | 201 new, 200 same request again | 400, 404, 409, 422 | the `Idempotency-Key` header |
+
+#### 8.4.1 Create an account
+
+**`POST /api/v1/accounts`** · FR-1 · Phase 1 · build this first
+
+> [!tip] 💡 Business idea
+> Make a **new empty account with a name tag** (the `code`). `account-service` calls it when a customer opens a bank account. It creates `CUST:123:AVAILABLE`. The bank's own accounts, like `BANK:SETTLEMENT:PLN`, are created once at setup (A4). Calling it twice with the same data is safe. The second call returns the same account.
+
+**Technical idea**
+
+- **No `Idempotency-Key` header here.** The `code` is already unique, so it does the job of the key (BR-1.5, BR-1.6).
+- **The database decides, not Java.** The column `account.code` is `UNIQUE`. The service tries the insert. If the code already exists, it reads the old account and compares. Same type and currency: `200`. Different: `409 LDG2003`.
+- **Why not check in Java first?** Two requests can arrive at the same moment. Both would pass the check. The database rule cannot be tricked.
+- **The caller sends 4 fields.** The service creates the rest: the id, balance 0 (BR-1.3), the time and the creator.
+- **The normal side** (debit or credit) comes from the type (BR-1.2). It is not stored.
+- **Checks before the insert** (all `400`): the code pattern and length (BR-1.1), a real currency code (BR-1.4), a type from the list of 5, and a `CUST:` account never allows negative (BR-1.7).
+- `201` has a `Location` header with the URL of the new account: `/api/v1/accounts/CUST:123:AVAILABLE`.
+
+```json
+POST /api/v1/accounts
+{ "code": "CUST:123:AVAILABLE", "type": "LIABILITY", "currency": "PLN", "allowNegative": false }
+
+201 Created
+Location: /api/v1/accounts/CUST:123:AVAILABLE
+{ "code": "CUST:123:AVAILABLE", "type": "LIABILITY", "normalSide": "CREDIT", "currency": "PLN",
+  "allowNegative": false, "balance": { "value": "0.00", "currency": "PLN" },
+  "createdAt": "2026-11-01T10:15:00Z" }
+```
+
+**Fields in the `201` and `200` answer.** The ledger fills every field itself, so **all seven are always present** and none is `null`. "Optional" exists only in the request (`allowNegative`). The names below are the exact JSON names.
+
+| Field | Always present? | Type on the wire | Meaning | Example |
+|---|---|---|---|---|
+| `code` | Yes | text | The account's unique name tag, as sent | `CUST:123:AVAILABLE` |
+| `type` | Yes | text, one of the 5 types | The account type (§2.2) | `LIABILITY` |
+| `normalSide` | Yes | text | The side that makes the account bigger. Worked out from `type` (BR-1.2, §2.4), never sent by the caller | `CREDIT` |
+| `currency` | Yes | text, ISO 4217 | The one currency of the account | `PLN` |
+| `allowNegative` | Yes | `true` or `false` | May the balance go below 0? `false` if the caller did not send it | `false` |
+| `balance` | Yes | object with `value` and `currency` | The balance now. `value` is **text** with the exact decimals of the currency (§2.8). A new account is `"0.00"` (BR-1.3), JPY is `"0"` | `{ "value": "0.00", "currency": "PLN" }` |
+| `createdAt` | Yes | text, UTC time | When the ledger created the account | `2026-11-07T14:15:00Z` |
+
+The answer has **no** id (the caller uses `code`), no `createdBy` and no `updatedAt` in Phase 1.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as account-service
+    participant L as ledger-service
+    participant DB as ledger DB
+    C->>L: POST /api/v1/accounts (code, type, currency)
+    L->>L: Check the request: code pattern, known currency, type
+    L->>DB: INSERT account with balance 0 (code is UNIQUE)
+    alt code was free
+        L-->>C: 201 + Location
+    else code already exists
+        L->>DB: Read the existing account
+        alt same type and currency
+            L-->>C: 200, the existing account
+        else different type or currency
+            L-->>C: 409 LDG2003
+        end
+    end
+```
+
+**The same call, step by step inside the service.** The happy path takes 6 steps and ends in `201`. The longest path takes 9 steps. If a step fails, the request leaves the flow and goes to one error handler. Nothing is saved after the failing step.
+
+```mermaid
+flowchart TD
+  S1["1 Request arrives<br/>POST /api/v1/accounts"] --> S2["2 Controller reads the JSON body<br/>into a Java object"]
+  S2 -- "broken JSON: 400" --> ERR
+  S2 --> S3["3 Validate: code pattern, type,<br/>currency, CUST: rule"]
+  S3 -- "invalid: 400" --> ERR
+  S3 --> S4["4 Service creates the Account:<br/>new id, balance 0, createdAt, createdBy"]
+  S4 --> S5["5 Repository: INSERT account<br/>ON CONFLICT code DO NOTHING"]
+  S5 -- "database down: 503<br/>unexpected failure: 500" --> ERR
+  S5 --> Q{"6 Was a row inserted?"}
+  Q -- "yes" --> OK1["7a Answer 201 Created<br/>+ Location + the account"]
+  Q -- "no: the code exists" --> S7["7b Read the existing account"]
+  S7 --> Q2{"8 Same type and currency?"}
+  Q2 -- "yes" --> OK2["9a Answer 200 OK<br/>the existing account"]
+  Q2 -- "no: 409" --> ERR
+  ERR["Error handler: one place builds the<br/>standard error with code, category and traceId"] --> OUT["Answer 400 / 409 / 500 / 503"]
+```
+
+| Step | What happens | Who does it | If it goes wrong |
+|---|---|---|---|
+| 1 | Tomcat (the web server) gets the request and finds the method for `POST /api/v1/accounts` | Spring MVC | No such URL or method: `404` / `405` |
+| 2 | The JSON body becomes a Java object | Controller | Broken JSON: `400` |
+| 3 | The fields are checked (BR-1.1, BR-1.4, BR-1.7) | Controller | `400 NOS1000` or `LDG1001` |
+| 4 | The service fills in what the caller did not send: id, balance 0, time, creator | Service | |
+| 5 | One `INSERT` into `account`. The `UNIQUE` code decides about duplicates. | Repository (`JdbcClient`) | Database down: `503`. A bug: `500`. |
+| 6 | Did the `INSERT` add a row? | Service | |
+| 7a | Yes: the account is new. Answer `201` with `Location`. | Controller | |
+| 7b | No: the code exists. Read the old row. | Repository | |
+| 8 | Compare type and currency with the request | Service | |
+| 9a | Same: the caller is sending it again. Answer `200` with the old account. | Controller | |
+| 9b | Different: answer `409 LDG2003`. | Error handler | |
+
+> [!tip] 💡 In plain words
+> The request walks through three rooms. The **Controller** reads the request and writes the answer. The **Service** decides. The **Repository** talks to the database. If anything goes wrong in any room, the request goes to the **error handler**. It writes one standard error answer. The caller never sees a Java error message.
+
+**Responses**
+
+| Status | `code` | When | Saved? |
+|---|---|---|---|
+| 201 | | New account created | Yes |
+| 200 | | Same code, same type and currency (the caller sent it again) | Nothing changes |
+| 400 | `NOS1000` | Missing field, bad code pattern, unknown type, `CUST:` code with allow negative = true | No |
+| 400 | `LDG1001` | Not an ISO 4217 code | No |
+| 409 | `LDG2003` | The code exists with a different type or currency | No |
+| 500 / 503 | `NOS4001` / `NOS4002` | The ledger failed | No. Send the same request again. This is safe (BR-1.5). |
+
+#### 8.4.2 Get an account and its balance
+
+**`GET /api/v1/accounts/{code}`** · FR-5 · Phase 1
+
+> [!tip] 💡 Business idea
+> "How much money is in this account **right now**?" The app asks this every time a customer opens it. The answer must be right and fast. The number is stored on the account and changes with every entry. Nobody adds up old lines.
+
+**Technical idea**
+
+- **One row is read by `code`.** The unique `code` already has an index. The service returns the **stored** balance (BR-5.2). It never adds up the postings on a request. The nightly check (FR-9) proves that the stored number is still right.
+- **Money is sent as a string.** The table stores whole minor units (`6900`). The API turns it into `"69.00"` (§2.8). One function does this for all endpoints.
+- **The `code` is safe in a URL.** BR-1.1 allows only capital letters, digits, `:`, `_` and `-`. Nothing needs escaping.
+- **No caching.** An old balance is a wrong balance. Send `Cache-Control: no-store`.
+- Unknown code: `404 LDG3001`.
+
+```json
+GET /api/v1/accounts/CUST:A:AVAILABLE
+
+200 OK
+{ "code": "CUST:A:AVAILABLE", "type": "LIABILITY", "normalSide": "CREDIT", "currency": "PLN",
+  "balance": { "value": "69.00", "currency": "PLN" }, "readAt": "2026-11-01T10:16:00Z" }
+```
+
+**Responses**
+
+| Status | `code` | When |
+|---|---|---|
+| 200 | | The account and its stored balance |
+| 404 | `LDG3001` | Unknown code |
+| 500 / 503 | `NOS4001` / `NOS4002` | The ledger failed. A read changes nothing, so send it again freely. |
+
+#### 8.4.3 Account statement
+
+**`GET /api/v1/accounts/{code}/postings?limit=20&cursor=...&from=2026-10-01&to=2026-10-31`** · FR-6 · Phase 1
+
+> [!tip] 💡 Business idea
+> The history list in the banking app: date, what, amount, balance after. The ledger gives the raw facts: the side (`D` or `C`), the amount and the balance after. `account-service` or the app turns them into "−31.00" and "Transfer to Leyla" (FR-6).
+
+**Technical idea**
+
+- **Cursor paging, not page numbers.** The next page is asked as "lines older than the last one you saw". With page numbers, new lines that arrive while the user scrolls push the old lines down. The user would see the same line twice (AC-6.3).
+
+| | Page numbers | Cursor |
+|---|---|---|
+| Next page means | "skip the first 20 lines" | "lines older than the last one you saw" |
+| New lines arrive meanwhile | lines repeat or are skipped | no effect |
+| Speed on page 500 | the database skips 10,000 rows | the same as page 1 |
+
+- **The query:** this account's postings, older than the cursor, newest first, with a limit. The service asks for one extra row. That row only tells whether a next page exists. It is not sent. The cursor is just a text for the caller. What is inside can change later.
+- **Limits:** 20 by default, 100 at most (BR-6.3). A limit of `500` gives `400` (AC-6.5). A new account gives `200` with an empty list (BR-6.5). An unknown account gives `404`.
+- The answer also needs the business type and the reference, so the query reads `journal_entry` too.
+
+> [!warning] ⚠️ Two open points about the tables (decide before FR-6)
+> The applied migrations `V1` to `V4` never change. A change is a new file, `V5`.
+> 1. **Sort order.** `posting_id` is a random UUID. It cannot tell which posting is newer. Add a column that grows with time, for example a sequence number. The cursor holds that number. Add an index on `posting(account_id, position)`.
+> 2. **Balance after (BR-6.1).** Store `balance_after` on each posting when it is written. The balance is already known at that moment. The posting is never changed later, so FR-3 still holds. The other way is to calculate it on every read. That gets slow for long histories. **Decision: store it.**
+
+```json
+GET /api/v1/accounts/CUST:A:AVAILABLE/postings?limit=2
+
+200 OK
+{ "items": [
+    { "entryId": "…", "businessType": "TRANSFER_INTERNAL", "reference": "TRF-2026-000777",
+      "side": "D", "amount": { "value": "31.00", "currency": "PLN" },
+      "effectiveDate": "2026-10-19", "createdAt": "2026-10-19T10:15:00Z",
+      "balanceAfter": { "value": "69.00", "currency": "PLN" } },
+    { "entryId": "…", "businessType": "DEPOSIT", "reference": "DEP-1",
+      "side": "C", "amount": { "value": "100.00", "currency": "PLN" },
+      "effectiveDate": "2026-10-18", "createdAt": "2026-10-18T09:00:00Z",
+      "balanceAfter": { "value": "100.00", "currency": "PLN" } } ],
+  "nextCursor": null }
+```
+
+```mermaid
+sequenceDiagram
+    participant A as App
+    participant L as ledger-service
+    A->>L: GET postings?limit=20
+    L-->>A: the 20 newest lines + nextCursor
+    Note over L: 3 new postings arrive meanwhile
+    A->>L: GET postings?limit=20&cursor=(from page 1)
+    L-->>A: the next 20 older lines: none repeated, none missing
+```
+
+**Responses**
+
+| Status | `code` | When |
+|---|---|---|
+| 200 | | A page of lines (an empty list is fine, BR-6.5) |
+| 400 | `NOS1000` | Limit above 100 or below 1, a broken cursor, a bad date |
+| 404 | `LDG3001` | Unknown account code |
+| 500 / 503 | `NOS4001` / `NOS4002` | The ledger failed. Send it again freely. |
+
+#### 8.4.4 Post an entry
+
+**`POST /api/v1/journal-entries`** with header `Idempotency-Key` · FR-2 · Phase 1 · ⭐ the heart of the service
+
+> [!tip] 💡 Business idea
+> **One money movement, written as lines.** Each line says which account, debit or credit, and how much. `payment-service` calls it for every deposit, transfer and fee. The ledger checks the lines and checks that nobody goes below 0. Then it saves everything together, or nothing. The steps are in §4.2. Read that first.
+
+**Technical idea**
+
+- **Two stages.** Stage A checks only the request. For example: at least 2 postings, amounts above 0, the right decimals, debits equal credits. It answers `400` or `422` before it touches the database. Stage B runs in one database transaction (BR-2.10). If something fails, everything is undone.
+- **The key header is required.** If it is missing, answer `400` and stop. Without the key the ledger cannot tell a second try from a new request.
+- **The key is saved in the same transaction as the entry.** The key is the primary key, so the same key cannot be saved twice. Then the ledger compares the content. Same content: `200` with the saved first answer. Different content: `422 LDG1004`. If the server crashes in the middle, neither the key nor the entry exists. The next try starts clean.
+- **Money is a whole number inside.** `"31.00"` becomes `3100`, using the decimals of the currency. "Debits equal credits" is checked in whole numbers, per currency. No numbers with fractions anywhere.
+- **Balances change while the account rows are locked.** The service locks the accounts (`SELECT ... FOR UPDATE`). It calculates the net change of each account and checks the overdraft rule (BR-2.9). Then it updates the balance. If it read the balance in Java, added the amount and wrote it back, parallel requests would lose updates (BR-2.11, AC-2.13).
+- **Lock in a fixed order.** Request 1 moves A to B. Request 2 moves B to A. If each one locks in the order of its own lines, each waits for the other forever (a deadlock). If both lock in alphabetical order of the account code, the second one simply waits.
+
+```mermaid
+sequenceDiagram
+    participant T1 as Request 1 (A to B)
+    participant T2 as Request 2 (B to A)
+    participant DB as ledger DB
+    T1->>DB: lock account A
+    T2->>DB: lock account A (waits)
+    T1->>DB: lock account B
+    T1->>DB: save + commit (A and B released)
+    T2->>DB: lock account B
+    T2->>DB: save + commit
+    Note over T1,T2: Both lock in code order, so the second request waits instead of deadlocking
+```
+
+- **Status codes:** `201` new entry. `200` the same request again. `400` errors found in Stage A (`NOS1000`, `LDG1001`). `422` business errors (`LDG1002`, `LDG3001`, `LDG1003`, `LDG2001`, `LDG1004`).
+- `created_by` (BR-2.12): in Phase 1 it is a fixed caller name. The real name comes with login (§10.1).
+
+```json
+POST /api/v1/journal-entries
+Idempotency-Key: pay-002
+{ "businessType": "TRANSFER_INTERNAL", "reference": "TRF-2026-000777", "effectiveDate": "2026-10-19",
+  "postings": [
+    { "account": "CUST:A:AVAILABLE",  "side": "D", "amount": { "value": "31.00", "currency": "PLN" } },
+    { "account": "CUST:B:AVAILABLE",  "side": "C", "amount": { "value": "30.00", "currency": "PLN" } },
+    { "account": "BANK:INCOME:FEES:PLN", "side": "C", "amount": { "value": "1.00", "currency": "PLN" } } ] }
+
+201 Created
+Location: /api/v1/journal-entries/{new entry id}
+{ "entryId": "…", "businessType": "TRANSFER_INTERNAL", "reference": "TRF-2026-000777",
+  "postings": [ … ],
+  "balances": [ { "account": "CUST:A:AVAILABLE", "balance": { "value": "69.00", "currency": "PLN" } }, … ] }
+```
+
+**Responses**
+
+| Status | `code` | When | Saved? |
+|---|---|---|---|
+| 201 | | New entry posted | Yes, with all balance changes |
+| 200 | | The same key and the same content as before: the saved first answer | Nothing changes |
+| 400 | `NOS1000` | Fewer than 2 postings, amount ≤ 0, wrong decimals, future date, `REVERSAL` as type, **missing `Idempotency-Key` header** | No |
+| 400 | `LDG1001` | Not an ISO 4217 code | No |
+| 422 | `LDG1002` | Debits ≠ credits in some currency | No |
+| 422 | `LDG3001` | A posting names an unknown account | No |
+| 422 | `LDG1003` | A posting's currency ≠ its account's currency | No |
+| 422 | `LDG2001` | An account would go below 0 | No. Not even partly. |
+| 422 | `LDG1004` | Same key, different content | No |
+| 500 / 503 | `NOS4001` / `NOS4002` | The ledger failed | No. Send it again with the **same** key. |
+
+#### 8.4.5 Get an entry
+
+**`GET /api/v1/journal-entries/{id}`** and **`GET /api/v1/journal-entries?reference=...`** · FR-7 · Phase 1
+
+> [!tip] 💡 Business idea
+> "What did you write for transfer X?" `payment-service` asks this after a timeout, when it does not know if the entry was saved. Support staff use it to see one entry with all its lines.
+
+**Technical idea**
+
+- **Two ways in.** The entry `id` is unique, so it gives one entry. The business `reference` is **not** unique (BR-7.2). One transfer can have a hold, a settlement and a reversal. So the reference gives a list. The list is empty if the reference is unknown. Both ways only read, so they are safe to repeat.
+- **Reversal links.** The link is saved once, on the **reversal's** row (`reversed_entry_id`). "Reverses #41" is read from that row. "Reversed by #42" is found by searching for the row whose `reversed_entry_id` is this entry (BR-4.7). That search needs an index on `reversed_entry_id`. The search by reference needs an index on `reference`.
+- Unknown id: `404 LDG3002`.
+- After a timeout, the safest step is to send the **original POST again with the same key**. It returns the saved answer, or creates the entry if it was not saved. Use `GET` to look. Do not use it to decide whether to send again.
+
+```mermaid
+flowchart LR
+  Q1["GET /journal-entries/42"] --> E42["entry 42 REVERSAL<br/>with all postings"]
+  E42 -- "reverses" --> E41["entry 41 DEPOSIT"]
+  Q2["GET /journal-entries?reference=TRF-1"] --> LST["list: entry 41 and entry 42"]
+```
+
+**Responses**
+
+| Status | `code` | When |
+|---|---|---|
+| 200 | | By id: the entry with its postings and reversal links. By reference: a list (empty if the reference is unknown). |
+| 400 | `NOS1000` | Neither an id nor a `reference` was given |
+| 404 | `LDG3002` | Unknown id (a search by reference never gives 404) |
+| 500 / 503 | `NOS4001` / `NOS4002` | The ledger failed. Send it again freely. |
+
+#### 8.4.6 Reverse an entry
+
+**`POST /api/v1/journal-entries/{id}/reversals`** with header `Idempotency-Key` · FR-4 · Phase 1
+
+> [!tip] 💡 Business idea
+> Undo the money effect of a wrong entry **without erasing it** (FR-3). The ledger writes a **new** entry that is a mirror: same accounts, same amounts, `D` and `C` swapped. The wrong entry stays. The two cancel each other. Back-office staff use it when a deposit was booked to the wrong customer. `payment-service` uses it when a payment fails after the money moved.
+
+**Technical idea**
+
+- **Why `POST .../reversals` and not `DELETE`.** Nothing is deleted. The call creates a new entry (#42) that belongs to entry #41.
+- **The caller sends only the reason** (3 to 255 characters) and the key. The service reads #41, copies every line and swaps the sides (BR-4.1). It saves the new entry with type `REVERSAL`, `reversed_entry_id` = #41 and the same reference (BR-4.2).
+- **One saving routine for both endpoints.** After the lines are built, saving works exactly like §8.4.4: the same transaction, the same locks, the same overdraft check, the same key handling (BR-4.5, BR-4.6). The code should call one shared routine and not copy it.
+- **"Only once" must be guarded by the database.** Today `reversed_entry_id` has no unique rule. Two people click "reverse #41" at the same moment, with different keys. Both could pass a Java check and make two reversals. The fix is a new migration `V5` with a unique rule on `reversed_entry_id`. Rows with `NULL` do not count, so normal entries are fine. The loser gets `409 LDG2002`. It is the same idea as the account code: the database rule is the guard, and the Java check only gives a friendly message.
+- **Order of the checks:** unknown id: `404`. The entry is itself a reversal: `422 LDG2004`. Already reversed: `409 LDG2002`. The mirror entry would push someone below 0: `422 LDG2001`.
+- `201` has a `Location` header with the new entry. The same key again gives `200` and the same entry.
+
+```json
+POST /api/v1/journal-entries/41/reversals
+Idempotency-Key: rev-41-1
+{ "reason": "wrong customer" }
+
+201 Created
+Location: /api/v1/journal-entries/42
+{ "entryId": "42", "businessType": "REVERSAL", "reverses": "41", "reason": "wrong customer",
+  "postings": [ … sides swapped … ] }
+```
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as caller
+    participant L as ledger-service
+    participant DB as ledger DB
+    C->>L: POST /journal-entries/41/reversals (Idempotency-Key, reason)
+    L->>DB: Begin transaction, key seen before?
+    L->>DB: Read entry 41 and its postings
+    alt entry 41 not found
+        L-->>C: 404 LDG3002
+    else entry 41 is itself a reversal
+        L-->>C: 422 LDG2004
+    else entry 41 already reversed
+        L-->>C: 409 LDG2002
+    end
+    L->>L: Build entry 42: every line copied, D and C swapped
+    L->>DB: Lock accounts in code order, overdraft check, save, commit
+    L-->>C: 201 entry 42 (reverses 41)
+```
+
+**Responses**
+
+| Status | `code` | When | Saved? |
+|---|---|---|---|
+| 201 | | The reversal entry was created | Yes |
+| 200 | | The same key was used before: the saved first answer | Nothing changes |
+| 400 | `NOS1000` | Reason missing or not 3–255 characters, **missing `Idempotency-Key` header** | No |
+| 404 | `LDG3002` | Unknown id | No |
+| 409 | `LDG2002` | This entry already has a reversal | No |
+| 422 | `LDG2004` | The entry is itself a reversal | No |
+| 422 | `LDG2001` | The mirror entry would push an account below 0 | No |
+| 422 | `LDG1004` | Same key, different content | No |
+| 500 / 503 | `NOS4001` / `NOS4002` | The ledger failed | No. Send it again with the **same** key. |
+
+#### 8.4.7 What the API does not offer, on purpose
+
+| Missing | Why |
+|---|---|
+| `PUT`, `PATCH` on entries or postings | Entries are immutable (FR-3). A mistake is fixed with a reversal and a new entry. |
+| `DELETE` on anything | Accounts are never deleted (BR-1.8). Entries are never deleted (FR-3). |
+| Changing an account's balance directly | A balance is a summary of postings. It changes only inside an entry (BR-3.4). |
+| "Set the balance to X" | There is no such banking operation. The correct way is an entry with a business reason. |
+
+Calling an unsupported method on these URLs gives `405` (or `404`), as AC-3.1 expects.
+
+### 8.5 How the API changes over time
+
+This document describes Phase 1. Later the API will grow. An account may get a `description`. There will be new business types and new endpoints, like holds (FR-8). One rule for every change: **callers that already run must not break.** Other teams deploy those callers, on other days.
+
+```mermaid
+flowchart TD
+  A["New requirement:<br/>a new field or a new feature"] --> B{"Can an old caller<br/>keep working unchanged?"}
+  B -- "yes: optional field, new endpoint" --> C["Add it. Update the FRD, the tests and<br/>the migration. Deploy the ledger first."]
+  B -- "no: rename, remove, new required field" --> D{"Can we add the new one<br/>and keep the old one for now?"}
+  D -- "yes" --> E["Expand: add the new one, keep the old one,<br/>mark the old one deprecated.<br/>Contract: remove it when no caller uses it."]
+  D -- "no" --> F["New version /api/v2.<br/>Run v1 and v2 side by side<br/>until every caller has moved."]
+```
+
+**Which changes are safe**
+
+| Change | Example | Breaks callers? | What to do |
+|---|---|---|---|
+| New **optional** request field | `description` on an account | No | Add it with a default. Old callers do not send it. |
+| New field in a **response** | `updatedAt` | No, if callers ignore fields they do not know | Add it. Rule 1 below. |
+| New endpoint | `POST /api/v1/holds` | No | Add it. |
+| New **value** in an enum | business type `CARD_PAYMENT` | It can break callers that react to each value | Tell the callers first. A caller must treat an unknown value as "other" and not crash. |
+| New **required** request field | an exchange rate | Yes | First add it as optional with a default. Make it required only when every caller sends it. |
+| Rename or remove a field, change its type (`"30.00"` to `30.0`), change its meaning | `code` renamed to `accountCode` | Yes | Expand and contract, or a new version (see the diagram). |
+| Change an error `code` | `LDG2001` renamed | Yes | Callers read the codes (§8.2). Never rename them. |
+
+**Three rules for fields**
+
+1. **Callers ignore fields they do not know in a response.** Then adding a field to a response is safe.
+2. **The ledger rejects unknown fields in a request** with `400`. A typo like `allowNegatve` must not silently become the default `false`. Spring Boot allows unknown fields by default, so turn this on when you build the controller.
+3. **A new field starts optional, with a default.**
+
+**The tables change the same way: expand first, contract later.** During a deploy, the old and the new version of the service run together for a short time. Both must work with the same tables. Flyway files are never edited (`V1` to `V4` are applied), so a new field is a new file:
+
+| Step | What | Example for `description` |
+|---|---|---|
+| 1 | Expand: add the column as **nullable** (or with a default) | `V5__add_account_description.sql` |
+| 2 | Deploy code that writes and reads it | The old code still works with the new column |
+| 3 | Fill the old rows, if the business needs it | A migration or a one-time script |
+| 4 | Contract: only now `NOT NULL`, if ever | `V6__...` |
+
+**How a real team makes such a change**
+
+1. **Someone asks** (the product owner, or another team). It is written down as a change request (see CR-1 in §10.4).
+2. **Refinement:** a user story, acceptance criteria, which FRs and which callers are affected, and one decision: breaking or not.
+3. **This document changes first:** the FR, the example JSON and a new row in §14.
+4. **Tests first** for the new acceptance criteria. Then the migration. Then the code.
+5. **Deploy the ledger first,** then the callers. A breaking change keeps the old version running until every caller has moved.
+6. **Deprecate in the open:** the old version gets an end date. The team checks the logs to see who still calls it before removing it.
+
+> [!tip] 💡 In plain words
+> Adding something never hurts a caller who does not know about it. Taking something away, or changing what it means, always does. So a good team **adds first, removes much later, and writes down the date.**
+
+**What Phase 1 does:** nothing extra. There is no `/api/v2` and there are no version headers. Just follow the three rules, make new fields optional, and never reuse a field name for a different meaning.
+
+---
+
+## 9. Non-functional requirements
+
+| ID | Requirement | Why it matters |
+|---|---|---|
+| NFR-1 | **Correctness beats speed.** | A wrong balance is a critical incident; a slow one is only an annoyance. |
+| NFR-2 | **No floating point** for money anywhere: not `double`, not `float`. Whole minor units inside, a string on the wire. | 0.1 + 0.2 ≠ 0.3 in floating point (§2.8). |
+| NFR-3 | **Concurrency-safe:** the 100-thread test (AC-2.13, T15) passes **every** time, not just once. | Race conditions show up rarely in tests and often in production. |
+| NFR-4 | **Own database:** the ledger has its own PostgreSQL database; no other service reads or writes it directly. | Only then can the ledger guarantee its rules. |
+| NFR-5 | **Audit:** every entry records when it was created (UTC) and which service or user created it. | Regulators ask "who did this?". |
+| NFR-6 | **Times in UTC**, ISO 8601 on the wire. | No confusion with time zones and daylight saving. |
+| NFR-7 | **Tested:** unit tests for the rules, integration tests against a real Postgres (Testcontainers, T14), and the concurrency test. Every AC in §6 has at least one test. | The ACs are the proof that the service does what this document says. |
+| NFR-8 | **Traceable:** every request has a correlation ID, and logs show the entry ID and business reference, never customer personal data. | Support can follow one payment through all services. |
+
+---
+
+## 10. Scope, assumptions and open points
+
+### 10.1 Out of scope (for now)
+
+- Customers, names and IBANs (`customer-service`, `account-service`)
+- Login and security (Keycloak, later). In Phase 1, the API is open on localhost.
+- Currency exchange (FX) between accounts
+- Interest, loans, cards, overdrafts
+- Closing an account
+- Kafka (FR-10 waits for T33)
+
+### 10.2 Assumptions
+
+- **A1** Phase 1 runs locally; the callers are tests and the Postman collection.
+- **A2** One currency per ledger account. A customer with PLN and EUR has two bank accounts, each with its own ledger accounts.
+- **A3** Idempotency keys are remembered forever in Phase 1. A retention limit can come later.
+- **A4** The bank's own accounts (`BANK:...`) are created once at setup, e.g. by a database migration or a setup call.
+
+### 10.3 Open points (to decide later)
+
+- Back-dating: should there be a limit on how old an effective date can be? (Comes with month-end closing.)
+- Business types for holds (FR-8): names to be fixed in Phase 2.
+
+### 10.4 Future change requests (parked)
+
+| ID | Idea | Status |
+|---|---|---|
+| CR-1 | **Overdraft for customers:** let a customer go below 0 up to an agreed limit (today BR-1.7 and BR-2.9 forbid it). Practise it as a real change request: the business asks for it, the team holds a refinement session (user story, acceptance criteria, impact on FR-1, FR-2, FR-4, FR-5, FR-9), then this FRD and the code change. | Parked; after Phase 1 |
+
+---
+
+## 11. Acceptance criteria for Phase 1 (definition of done)
+
+Phase 1 is **done** when:
+
+1. ☐ FR-1 to FR-7 work through the API, and every AC-1.x to AC-7.x passes as an automated test.
+2. ☐ Examples 1–3 (§5) run as one integration test and give exactly the balances in the §5 table.
+3. ☐ An unbalanced entry, a wrong currency and an overdraft are each rejected, with nothing saved.
+4. ☐ Sending the same entry twice with the same key moves money **once**.
+5. ☐ 100 parallel transfers between two accounts end with the correct total, every run (T15).
+6. ☐ The app's database user can't UPDATE or DELETE entries or postings.
+7. ☐ Every design choice is explained in an ADR (ADR-002: ledger design, T24).
+
+---
+
+## 12. Questions to think about before coding
+
+These are design decisions only the owner can make. Write the answers in your notes; Claude reviews them.
+
+1. Which tables do you need, and what goes in each? (Draw them first, on paper.)
+2. How do you stop two parallel requests from both passing the overdraft check? (Read about `SELECT ... FOR UPDATE` and optimistic locking.)
+3. Where do you store the idempotency key, and what makes it unique?
+4. How do you make the database itself refuse UPDATE and DELETE?
+5. JPA or plain SQL (jOOQ or `JdbcClient`) for this service? Why? (T17)
+
+---
+
+## 13. Where to start development (your roadmap)
+
+**Development starts on paper, not in code.** A ledger built on a wrong model has to be rebuilt later, so a few small steps come first. Do them in this order and tick each box when done.
+
+1. ☐ **Check your understanding:** work out the reversal of example 2 (§5) with the recipe in FR-4. Tell Claude the 3 lines. This proves you can read entries.
+2. ☐ **Answer the design questions in §12** in your notes. Claude reviews. These answers are your data model: which tables you'll have and how they connect.
+3. ☐ **Design the API from §8:** URLs plus request and response fields. Claude reviews, then builds the public Postman mock from it. The same collection later becomes the test suite for the real service, with one request per AC.
+4. ☐ **Generate the project:**
+   - First add Maven's `target/` to `.gitignore`.
+   - start.spring.io: Maven, newest 4.1.x, Group `com.nostro`, Artifact `ledger-service`, Package `com.nostro.ledger`, Java 25, no dependencies yet.
+   - Unzip into `~/nostro/ledger-service/`. Commit with a descriptive message.
+5. ☐ **First feature: FR-1 (create a ledger account).** It's the smallest, and every other FR needs accounts. Write a test for each AC-1.x first, then the code.
+6. ☐ **Then FR-2 to FR-7, one at a time**, in FR order. Each FR ends with its ACs green. Ask for a review before starting the next one.
+7. ☐ **Phase 1 is done** when every box in §11 is ticked.
+
+> [!tip] 💡 In plain words
+> **Think → design → build.** Steps 1–3 are thinking and design (no code), step 4 sets up the empty project, and steps 5–7 are the real coding, one FR at a time. If you're ever unsure what to do next, come back here and find the first empty box.
+
+---
+
+## 14. Change history
+
+| Version | Date | Change |
+|---|---|---|
+| 1.9 | 2026-11-22 | §8.3, `LDG2003`: `details` has one item for each difference. If type and currency both differ, there are two items, `TYPE_DIFFERS` first, then `CURRENCY_DIFFERS` (owner's decision, LED-010). This replaces the "type wins, one item" rule of v1.8 and matches the `NOS1000` rule that `details` lists every problem. |
+| 1.8 | 2026-11-22 | §8.3: the top-level `message` is **removed** from `error` (four fields inside `error`: `status`, `code`, `category`, `details`). Reason (owner's decision, LED-010): the same text was written twice, in `error` and in `details`; `code` and `details` say everything; removing a field is cheap now and breaking later (§8.5). Examples and the content rules were changed. `LDG2003`: one `details` item only; if type and currency both differ, `TYPE_DIFFERS` wins (the type is checked first). |
+| 1.7 | 2026-11-15 | §8.3: new field violation `NOT_ONE_OF` with the text `The value must be one of: [{values}].`, the values in square brackets (owner's decision, LED-008). It is used for short, closed lists such as the account type (`ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `EXPENSE`); `{values}` is filled from our own list, never from the caller's input. `UNKNOWN_VALUE` stays for long lists, such as the ISO 4217 currencies. Type `SAVINGS` (AC-1.5) now gives `NOT_ONE_OF`; currency `XYZ` (AC-1.4) gives `UNKNOWN_VALUE`. |
+| 1.6 | 2026-11-15 | §8.3: new list "The violation list and its messages": every `violation` now has one fixed `message`, the same in all services (owner's decision, raised in LED-008: a message is a business decision, not a developer's choice). Two new field violations: `TOO_LONG` (code over 100 characters, BR-1.1) and `INVALID_COMBINATION` (BR-1.7). Example messages in the `details` sample were changed to the fixed texts. Rule for one field with several broken rules: one item, first of `REQUIRED`, `TOO_LONG`, `INVALID_FORMAT`. |
+| 1.5 | 2026-11-07 | §8.4.1: new table of the fields in the `201`/`200` answer (all seven always present, JSON names, types, examples); added for LED-009 |
+| 1.4 | 2026-11-06 | §8.3: `status` inside `error` is text, not a number (owner's decision); the `rule` field is **removed** from the error (five fields inside `error`: `status`, `code`, `category`, `message`, `details`); the `details` field `reason` is renamed **`violation`** (the reversal `reason` the caller sends is not changed); error codes are now numbers (`LDG2001` style, three letters for the owner, four digits, first digit = category); `NOS` codes are common to all Nostro services; four new common codes for problems before the controller (`NOS1001` broken body, `NOS1002` wrong method, `NOS1003` unsupported media type, `NOS3001` unknown URL); every old named code was replaced in the whole document; the names stay in the §8.3 table. |
+| 0.1 | 2026-10-15 | First version: FR-1 to FR-11, diagrams, design questions |
+| 0.2 | 2026-10-18 | 💡 *Easy reading* boxes added |
+| 0.3 | 2026-10-19 | FR-4 reversal box rewritten; roadmap added |
+| 1.3 | 2026-11-01 | §8.1: URLs, methods and callers for the six endpoints; new §8.4: for each endpoint the business idea, the technical idea, an example, a diagram, and the design points the current tables leave open (statement ordering and running balance, "reversed only once"); a **Responses** table for every endpoint; §8.3: **one standard error shape** (`traceId` and `timestamp` outside; `status`, `code`, `category`, `message`, `rule` and `details` inside; four categories), the `details` content for every code, new codes `INTERNAL_ERROR` and `SERVICE_UNAVAILABLE`, and a table of what the caller does when the ledger doesn't process a request; a numbered step-by-step diagram for `POST /accounts`; new §8.5 on how the API and the tables change over time without breaking callers (safe and breaking changes, three rules for fields, expand and contract, the team's change process) |
+| 1.2 | 2026-10-19 | §2.4: two-sided picture explaining the normal side; §2.5: the formula explained word by word; §1.4: answer to the account-service exercise |
+| 1.1 | 2026-10-19 | §2.5: worked balance example (customer A, settlement account) and how the stored balance works |
+| 1.0 | 2026-10-19 | Full rewrite for all readers: reading guide (§0), business context and goals (§1), banking basics from zero (§2), scenarios incl. retry and parallel cases (§5), every FR with business rules and Given/When/Then acceptance criteria, error codes with HTTP status and caller action (§8.3), new codes `ACCOUNT_CODE_CONFLICT`, `ENTRY_NOT_FOUND`, `REVERSAL_NOT_ALLOWED`, assumptions and open points (§10). Sections renumbered: design questions now §12, roadmap §13. |
