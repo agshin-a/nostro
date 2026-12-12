@@ -59,15 +59,15 @@ Rules:
 ### ⬜ To do, in the order we suggest
 3. LED-007 `traceId` on every answer
 6a. LED-024 FR-1: automated tests for the request checks (split on 2026-12-11 into LED-025 to LED-029)
-   - LED-025 Unit tests for the three request checks (Ramin)
+   - LED-025 Unit tests for the three request checks (Agshin)
    - LED-026 Component tests: a bad request gets the right `400` (Ramin)
    - LED-027 Component tests: the good answers and the conflicts (Ramin)
    - LED-028 Fix: the right violation wins, and `currency` has a clear message (Ramin)
    - LED-029 Only supported currencies are accepted (Ramin; Agshin chooses the list first)
 6b. LED-023 Common request errors in the standard shape (broken JSON, wrong method, unknown URL, catch-all)
-8. LED-012 `Idempotency-Key` header
-9. LED-013 FR-2: check the entry request (Stage A)
-10. LED-014 FR-2: save the entry in one transaction (Stage B)
+8. LED-012 `Idempotency-Key` header (Ramin)
+9. LED-013 FR-2: check the entry request (Stage A) (Agshin)
+10. LED-014 FR-2: save the entry in one transaction (Stage B) (Agshin)
 11. LED-015 FR-2: same key twice moves money once
 12. LED-016 FR-2: parallel requests are safe
 13. LED-017 FR-3: the database refuses to change history

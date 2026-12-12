@@ -27,14 +27,15 @@ Then ask me one question: do I want to learn (mentor mode) or to build fast?
 6. Then run `git log --oneline -5`, `git status`, `git branch`, and compare with what the board says.
 
 ## Who works on what (2026-12-11)
-- **Agshin:** the chain LED-012, LED-013, LED-014 (entries; one chain, nobody else joins it), and NOS-002 (Jenkins; the owner's DevOps practice).
-- **Ramin:** the test tickets LED-025 to LED-029 (split from LED-024). Full list below.
+- **Agshin:** LED-025 (started 2026-12-12), LED-013 and LED-014 (entries; nobody else joins them; LED-013 starts after Ramin merges LED-012), and NOS-002 (Jenkins; the owner's DevOps practice).
+- **Ramin:** LED-012 first (Agshin waits for it), then the test tickets LED-026 to LED-029 (split from LED-024; LED-025 is Agshin's). Full list below.
 - One ticket has one owner. Do not start a ticket that has another owner.
 
 ## Ramin's tickets
-Work in this order. Open the ticket file in `docs/tickets/` before you start. One branch per ticket (`LED-025`, ...), one PR per ticket.
+Work in this order. LED-012 comes first, because Agshin's LED-013 depends on it. Open the ticket file in `docs/tickets/` before you start. One branch per ticket (`LED-025`, ...), one PR per ticket.
 
-1. **LED-025** `LED-025-validator-unit-tests.md`: unit tests for `CurrencyValidator`, `ValidEnumValidator` and the BR-1.7 check. Start here.
+0. **LED-012** `LED-012-idempotency-key-header.md`: the `Idempotency-Key` header check on a temporary `POST /api/v1/journal-entries` that answers `204`. Small. Merge it fast.
+1. ~~LED-025~~ Agshin does it (unit tests for the three request checks). Ramin starts with LED-012, then LED-026.
 2. **LED-026** `LED-026-component-tests-bad-requests.md`: 7 MockMvc tests, a bad request gets the right `400`. Needs the MockMvc test dependency in `pom.xml`.
 3. **LED-027** `LED-027-component-tests-account-answers.md`: tests for `201`, `200`, `409`, `404` and the `Cache-Control` header.
 4. **LED-028** `LED-028-fix-violation-order-and-currency-message.md`: two bugs. The wrong violation wins (`VIOLATION_PRIORITY`), and `currency` leaks a raw `@Size` message.
