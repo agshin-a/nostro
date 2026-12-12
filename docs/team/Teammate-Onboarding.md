@@ -27,8 +27,8 @@ Then ask me one question: do I want to learn (mentor mode) or to build fast?
 6. Then run `git log --oneline -5`, `git status`, `git branch`, and compare with what the board says.
 
 ## Who works on what (2026-12-11)
-- **Agshin:** LED-025 (started 2026-12-12), LED-013 and LED-014 (entries; nobody else joins them; LED-013 starts after Ramin merges LED-012), and NOS-002 (Jenkins; the owner's DevOps practice).
-- **Ramin:** LED-012 first (Agshin waits for it), then the test tickets LED-026 to LED-029 (split from LED-024; LED-025 is Agshin's). Full list below.
+- **Agshin:** LED-025 (started 2026-12-12) and LED-013 (starts after Ramin merges LED-012), and NOS-002 (Jenkins; the owner's DevOps practice).
+- **Ramin:** LED-012 first (Agshin waits for it), then the test tickets LED-026 to LED-029, and LED-014 (the heart of the ledger; starts only after Agshin merges LED-013) (split from LED-024; LED-025 is Agshin's). Full list below.
 - One ticket has one owner. Do not start a ticket that has another owner.
 
 ## Ramin's tickets
@@ -40,6 +40,8 @@ Work in this order. LED-012 comes first, because Agshin's LED-013 depends on it.
 3. **LED-027** `LED-027-component-tests-account-answers.md`: tests for `201`, `200`, `409`, `404` and the `Cache-Control` header.
 4. **LED-028** `LED-028-fix-violation-order-and-currency-message.md`: two bugs. The wrong violation wins (`VIOLATION_PRIORITY`), and `currency` leaks a raw `@Size` message.
 5. **LED-029** `LED-029-supported-currencies.md`: only supported currencies. **Blocked** until Agshin chooses the list.
+
+**LED-014** `LED-014-fr2-save-entry.md`: save the entry, its postings and the new balances in one transaction. Do not start before LED-013 is merged. Ask Agshin first.
 
 LED-027 and LED-028 can run in parallel after LED-026. Parent ticket: `LED-024` (only a summary, do not work on it).
 

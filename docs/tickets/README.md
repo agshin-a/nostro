@@ -67,7 +67,7 @@ Rules:
 6b. LED-023 Common request errors in the standard shape (broken JSON, wrong method, unknown URL, catch-all)
 8. LED-012 `Idempotency-Key` header (Ramin)
 9. LED-013 FR-2: check the entry request (Stage A) (Agshin)
-10. LED-014 FR-2: save the entry in one transaction (Stage B) (Agshin)
+10. LED-014 FR-2: save the entry in one transaction (Stage B) (Ramin)
 11. LED-015 FR-2: same key twice moves money once
 12. LED-016 FR-2: parallel requests are safe
 13. LED-017 FR-3: the database refuses to change history
