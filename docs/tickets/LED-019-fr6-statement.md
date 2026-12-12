@@ -3,7 +3,8 @@
 - **Epic:** E2 Balance and statement (FR-6)
 - **Type:** Story
 - **Status:** ⬜ To do
-- **Depends on:** LED-014
+- **Owner:** Ramin
+- **Depends on:** LED-030 to LED-032
 - **FRD:** FR-6, §8.4.3
 
 ## Story

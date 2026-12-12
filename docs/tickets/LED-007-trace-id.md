@@ -3,6 +3,7 @@
 - **Epic:** E1 Accounts (cross-cutting)
 - **Type:** Story
 - **Status:** ⬜ To do
+- **Owner:** Agshin
 - **Depends on:** LED-006
 - **FRD:** §8.2, §8.3, NFR-8
 

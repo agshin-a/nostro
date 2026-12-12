@@ -3,6 +3,7 @@
 - **Epic:** E0 Foundation
 - **Type:** Chore
 - **Status:** ⬜ To do
+- **Owner:** Agshin
 - **Depends on:** LED-010
 
 ## Story

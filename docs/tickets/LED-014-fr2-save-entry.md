@@ -2,8 +2,8 @@
 
 - **Epic:** E3 Post an entry (FR-2)
 - **Type:** Story
-- **Status:** ⬜ To do
-- **Owner:** Ramin
+- **Status:** ➡ Split on 2026-12-12 into LED-030, LED-031, LED-032
+- **Owner:** Ramin (all three children)
 - **Priority:** Highest (the heart of the service)
 - **Depends on:** LED-013, LED-009
 - **FRD:** FR-2 Stage B, §4.2, §5 examples 1–3, §8.4.4
@@ -28,3 +28,15 @@ As the payment service, I want the ledger to write an entry, its postings and th
 - Draw the steps on paper first (FRD §4.2). Mark the line where the transaction starts and ends.
 - Think: which exception rolls back by default, and which does not?
 - Concurrency is a separate ticket (LED-016), but design the lock order now.
+
+## Split (2026-12-12)
+
+This ticket was too big for one PR. Work on the children, not on this ticket.
+
+| Ticket | What it does | Covers |
+|---|---|---|
+| LED-030 | Save the entry, postings and new balances in one transaction (good path) | BR-2.10, BR-2.12, AC-2.1, AC-2.2 |
+| LED-031 | The accounts must exist and match the currency | BR-2.8, AC-2.7, AC-2.8 |
+| LED-032 | No overdraft, and nothing is written | BR-2.9, AC-2.9 |
+
+Order: 030, then 031, then 032. LED-014 is done when all three are done.

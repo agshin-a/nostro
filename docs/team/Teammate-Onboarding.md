@@ -26,24 +26,26 @@ Then ask me one question: do I want to learn (mentor mode) or to build fast?
 5. `docs/mentor/Nostro-Knowledge-Notes.md` and `software-paradigm/*.md` when a topic needs them. Open the blueprint and the PDF only when a task needs them.
 6. Then run `git log --oneline -5`, `git status`, `git branch`, and compare with what the board says.
 
-## Who works on what (2026-12-11)
-- **Agshin:** LED-025 (started 2026-12-12) and LED-013 (starts after Ramin merges LED-012), and NOS-002 (Jenkins; the owner's DevOps practice).
-- **Ramin:** LED-012 first (Agshin waits for it), then the test tickets LED-026 to LED-029, and LED-014 (the heart of the ledger; starts only after Agshin merges LED-013) (split from LED-024; LED-025 is Agshin's). Full list below.
+## Who works on what (2026-12-12)
+The feature tickets are split in two halves of the same weight (small = 1, medium = 2, big = 3; 15 points each). Test tickets (LED-025 to LED-029) are **not** counted.
+
+| | Agshin | Ramin |
+|---|---|---|
+| Feature tickets | LED-007 `traceId` · LED-013 entry checks · LED-023 common errors · LED-015 same key twice · LED-016 parallel requests · LED-020 get one entry · LED-021 Phase 1 proof · LED-022 README | LED-012 key header · LED-030, 031, 032 save the entry (split of LED-014) · LED-017 immutable history · LED-018 reverse an entry · LED-019 statement |
+| Test tickets (not counted) | LED-025 | LED-026, 027, 028, 029 |
+
 - One ticket has one owner. Do not start a ticket that has another owner.
+- **Waits:** Agshin's LED-013 waits for Ramin's LED-012. Ramin's LED-030 waits for Agshin's LED-013. Ramin's LED-018 waits for Agshin's LED-015 and LED-016.
+- The parent tickets LED-014 and LED-024 are only summaries. Work on the children.
 
 ## Ramin's tickets
-Work in this order. LED-012 comes first, because Agshin's LED-013 depends on it. Open the ticket file in `docs/tickets/` before you start. One branch per ticket (`LED-025`, ...), one PR per ticket.
+One branch and one PR per ticket (`LED-012`, ...). Open the ticket file in `docs/tickets/` before you start. Suggested order:
 
-0. **LED-012** `LED-012-idempotency-key-header.md`: the `Idempotency-Key` header check on a temporary `POST /api/v1/journal-entries` that answers `204`. Small. Merge it fast.
-1. ~~LED-025~~ Agshin does it (unit tests for the three request checks). Ramin starts with LED-012, then LED-026.
-2. **LED-026** `LED-026-component-tests-bad-requests.md`: 7 MockMvc tests, a bad request gets the right `400`. Needs the MockMvc test dependency in `pom.xml`.
-3. **LED-027** `LED-027-component-tests-account-answers.md`: tests for `201`, `200`, `409`, `404` and the `Cache-Control` header.
-4. **LED-028** `LED-028-fix-violation-order-and-currency-message.md`: two bugs. The wrong violation wins (`VIOLATION_PRIORITY`), and `currency` leaks a raw `@Size` message.
-5. **LED-029** `LED-029-supported-currencies.md`: only supported currencies. **Blocked** until Agshin chooses the list.
-
-**LED-014** `LED-014-fr2-save-entry.md`: save the entry, its postings and the new balances in one transaction. Do not start before LED-013 is merged. Ask Agshin first.
-
-LED-027 and LED-028 can run in parallel after LED-026. Parent ticket: `LED-024` (only a summary, do not work on it).
+1. **LED-012** `LED-012-idempotency-key-header.md`: the `Idempotency-Key` header check on a temporary `POST /api/v1/journal-entries` that answers `204`. Small. Merge it fast, because Agshin's LED-013 waits for it.
+2. **LED-026** to **LED-029** (tests and fixes of the account create): `LED-026-component-tests-bad-requests.md`, `LED-027-component-tests-account-answers.md`, `LED-028-fix-violation-order-and-currency-message.md`, `LED-029-supported-currencies.md` (blocked until Agshin chooses the currency list). LED-027 and LED-028 can run in parallel after LED-026.
+3. **LED-030** `LED-030-save-entry-good-path.md`: save the entry in one transaction. Starts only after Agshin merges LED-013. Ask Agshin first.
+4. **LED-031** `LED-031-entry-account-checks.md`, then **LED-032** `LED-032-entry-no-overdraft.md`.
+5. **LED-017**, **LED-019**, then **LED-018** (it waits for Agshin's LED-015 and LED-016).
 
 ## Your first question to Ramin
 "Do you want to **learn** or to **build fast**?"

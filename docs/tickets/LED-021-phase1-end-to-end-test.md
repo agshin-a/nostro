@@ -3,7 +3,8 @@
 - **Epic:** E4 Safety
 - **Type:** Task
 - **Status:** ⬜ To do
-- **Depends on:** LED-010, LED-011, LED-014 to LED-020
+- **Owner:** Agshin
+- **Depends on:** LED-010, LED-011, LED-030 to LED-032 and LED-015 to LED-020
 - **FRD:** §11, NFR-7, §5
 
 ## Story

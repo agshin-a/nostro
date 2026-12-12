@@ -3,7 +3,8 @@
 - **Epic:** E3 Post an entry (FR-2)
 - **Type:** Story
 - **Status:** ⬜ To do
-- **Depends on:** LED-014
+- **Owner:** Agshin
+- **Depends on:** LED-030 to LED-032
 - **FRD:** BR-2.11, NFR-3, example 5, §12 question 2
 
 ## Story
