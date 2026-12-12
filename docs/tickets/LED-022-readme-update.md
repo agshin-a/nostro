@@ -3,6 +3,8 @@
 - **Epic:** E0 Foundation
 - **Type:** Chore
 - **Status:** ⬜ To do
+- **Assignee:** Agshin
+- **Reviewer:** Ramin
 - **Depends on:** LED-010
 
 ## Story

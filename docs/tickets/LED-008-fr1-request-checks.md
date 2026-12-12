@@ -3,6 +3,7 @@
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Story
 - **Status:** 🔍 In review (code merged 2026-11-17, PR #3; all checks proven by hand with real requests; automated tests are in LED-024; box "Nothing is saved" is proven there)
+- **Assignee:** Agshin
 - **Depends on:** LED-009 ✅ (merged, PR #2)
 - **FRD:** FR-1, §8.4.1, §8.3 (the violation list and its messages, FRD v1.6)
 

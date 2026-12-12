@@ -3,6 +3,7 @@
 - **Epic:** Cross-service (DevOps track)
 - **Type:** Task
 - **Status:** ⬜ To do (start after LED-009 is merged)
+- **Assignee:** Agshin
 - **Depends on:** LED-009 merged (so `main` has tests that CI can run)
 - **Decided 2026-11-10 (owner):** Jenkins first, locally in Docker, before GitHub Actions. It changes the order agreed on 2026-10-17. Reason: banks use Jenkins, and the owner wants hands-on practice with it. No admin rights are needed: Jenkins runs as a container, like Postgres.
 

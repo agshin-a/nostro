@@ -3,6 +3,8 @@
 - **Epic:** E5 Reversal (FR-4)
 - **Type:** Story
 - **Status:** ⬜ To do
+- **Assignee:** Ramin
+- **Reviewer:** Agshin
 - **Depends on:** LED-015, LED-016
 - **FRD:** FR-4, §8.4.6, example 6, mentor context §4 ("reverse once", `V5`)
 

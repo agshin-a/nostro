@@ -3,6 +3,7 @@
 - **Epic:** E0 Foundation
 - **Type:** Task
 - **Status:** ✅ Done (2026-11-01)
+- **Assignee:** Agshin
 - **Depends on:** LED-001
 - **FRD:** NFR-4 (own database)
 

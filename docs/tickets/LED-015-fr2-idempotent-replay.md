@@ -3,7 +3,9 @@
 - **Epic:** E3 Post an entry (FR-2)
 - **Type:** Story
 - **Status:** ⬜ To do
-- **Depends on:** LED-014
+- **Assignee:** Agshin
+- **Reviewer:** Ramin
+- **Depends on:** LED-030 to LED-032
 - **FRD:** BR-2.7, §2.9, example 4, `idempotency_key` table (V4)
 
 ## Story

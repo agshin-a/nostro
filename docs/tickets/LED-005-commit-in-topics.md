@@ -3,6 +3,7 @@
 - **Epic:** E0 Foundation
 - **Type:** Chore
 - **Status:** ✅ Done (one commit `8d075bb` on `main`; the topic split was skipped)
+- **Assignee:** Agshin
 - **Priority:** High (small, and it gets harder later)
 - **Depends on:** none
 

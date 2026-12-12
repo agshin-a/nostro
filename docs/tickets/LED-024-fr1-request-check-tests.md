@@ -3,6 +3,7 @@
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Task
 - **Status:** ➡ Split on 2026-12-11 (work is done in LED-025 to LED-029)
+- **Assignee:** Agshin and Ramin (see the children)
 - **Depends on:** LED-008 (merged, PR #3)
 - **FRD:** FR-1 (BR-1.1, BR-1.4, BR-1.7, AC-1.4 to AC-1.7), §8.3 (the violation list and its messages)
 
@@ -20,13 +21,13 @@ As the developer, I want automated tests for every check of `POST /api/v1/accoun
 
 This ticket grew too big for one person, so the work moved to five tickets. Details and acceptance criteria live in them, not here.
 
-| Ticket | What | Order |
-|---|---|---|
-| LED-025 | Unit tests for the three checks (`CurrencyValidator`, `ValidEnumValidator`, BR-1.7) | 1, can start now |
-| LED-026 | Component tests: each bad request gets the right `400` | 2 |
-| LED-027 | Component tests: `201`, `200`, `409`, `404` and the header | 3, after LED-026 |
-| LED-028 | Fix the two bugs the tests find (wrong violation wins, `@Size` text leaks) | 4, after LED-026 |
-| LED-029 | Only supported currencies (owner chooses the list first) | 5 |
+| Ticket | What | Order | Assignee |
+|---|---|---|---|
+| LED-025 | Unit tests for the three checks (`CurrencyValidator`, `ValidEnumValidator`, BR-1.7) | 1, can start now | Agshin |
+| LED-026 | Component tests: each bad request gets the right `400` | 2 | Ramin |
+| LED-027 | Component tests: `201`, `200`, `409`, `404` and the header | 3, after LED-026 | Agshin |
+| LED-028 | Fix the two bugs the tests find (wrong violation wins, `@Size` text leaks) | 4, after LED-026 | Ramin |
+| LED-029 | Only supported currencies (Agshin chooses the list first) | 5 | Agshin |
 
 ## Scope
 
@@ -34,4 +35,4 @@ This ticket grew too big for one person, so the work moved to five tickets. Deta
 - **Out of scope:** the end-to-end automation with Selenium, REST Assured and TestNG. It will be a separate application, built after the ledger service is finished.
 
 ## Done when
-LED-025 to LED-028 are ✅. LED-029 may stay open while the owner decides the list.
+LED-025 to LED-028 are ✅. LED-029 may stay open while Agshin decides the list.

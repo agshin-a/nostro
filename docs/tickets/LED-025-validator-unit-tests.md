@@ -3,7 +3,8 @@
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Task
 - **Status:** ⬜ To do
-- **Owner:** teammate
+- **Assignee:** Agshin
+- **Reviewer:** Ramin
 - **Depends on:** LED-008 (merged)
 - **FRD:** FR-1 (BR-1.1, BR-1.4, BR-1.7), §8.3
 - **Part of:** LED-024 (split)

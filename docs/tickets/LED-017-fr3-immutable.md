@@ -3,7 +3,9 @@
 - **Epic:** E4 Safety (FR-3)
 - **Type:** Story
 - **Status:** ⬜ To do
-- **Depends on:** LED-014
+- **Assignee:** Agshin
+- **Reviewer:** Ramin
+- **Depends on:** LED-030 to LED-032
 - **FRD:** FR-3, BR-3.1 to BR-3.4
 
 ## Story

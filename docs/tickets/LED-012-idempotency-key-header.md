@@ -3,6 +3,8 @@
 - **Epic:** E3 Post an entry (FR-2)
 - **Type:** Story
 - **Status:** ⬜ To do
+- **Assignee:** Ramin
+- **Reviewer:** Agshin
 - **Depends on:** LED-006
 - **FRD:** §2.9, §8.2, §8.3
 

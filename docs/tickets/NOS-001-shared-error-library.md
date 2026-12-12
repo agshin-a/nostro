@@ -3,6 +3,7 @@
 - **Epic:** Cross-service
 - **Type:** Task
 - **Status:** ⏸ Parked (start when the second service exists)
+- **Assignee:** Agshin
 - **Depends on:** LED-006 (the common error code must exist first, in its own package)
 
 ## Story

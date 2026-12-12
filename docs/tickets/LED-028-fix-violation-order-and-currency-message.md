@@ -3,7 +3,8 @@
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Task (bug fix)
 - **Status:** ⬜ To do
-- **Owner:** teammate
+- **Assignee:** Ramin
+- **Reviewer:** Agshin
 - **Depends on:** LED-026 (its red tests show the bugs)
 - **FRD:** §8.3 (the violation list and its messages)
 - **Part of:** LED-024 (split)

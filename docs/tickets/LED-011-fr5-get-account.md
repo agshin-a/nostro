@@ -3,6 +3,7 @@
 - **Epic:** E2 Balance and statement (FR-5)
 - **Type:** Story
 - **Status:** ✅ Done (merged 2026-12-08, PR #5; commit `70b55ef`)
+- **Assignee:** Agshin
 - **Depends on:** LED-009, LED-010
 - **FRD:** FR-5, §8.4.2
 
