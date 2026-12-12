@@ -3,7 +3,8 @@
 - **Epic:** E1 Accounts (FR-1, FR-5)
 - **Type:** Task
 - **Status:** ⬜ To do
-- **Owner:** Ramin
+- **Assignee:** Agshin
+- **Reviewer:** Ramin
 - **Depends on:** LED-026 (same test setup)
 - **FRD:** FR-1 (BR-1.5, BR-1.6), FR-5, §8.4.1, §8.4.2
 - **Part of:** LED-024 (split)

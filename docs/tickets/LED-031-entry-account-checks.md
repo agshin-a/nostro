@@ -3,7 +3,8 @@
 - **Epic:** E3 Post an entry (FR-2)
 - **Type:** Story
 - **Status:** ⬜ To do
-- **Owner:** Ramin
+- **Assignee:** Ramin
+- **Reviewer:** Agshin
 - **Depends on:** LED-030
 - **FRD:** BR-2.8, §8.3
 - **Part of:** LED-014 (split)

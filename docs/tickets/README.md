@@ -11,7 +11,7 @@ The FRD tells the whole business story. A ticket tells **one piece of work**: wh
 One file per ticket: `LED-NNN-short-name.md`. `LED` is the ledger service. The number never changes and is never reused.
 
 Each ticket has:
-- **Header:** epic, type, status, owner (when two people work), depends on, FRD sections.
+- **Header:** epic, type, status, assignee (the developer who builds it), reviewer (the other developer reads the PR), depends on, FRD sections.
 - **Story:** "As a ..., I want ..., so that ...".
 - **Business requirement:** why the business needs this, in plain words, so the ticket can be read alone. (Rule of 2026-11-18, owner.)
 - **Rules:** the business rules this ticket covers, written out in short, with the BR number. Point to the FRD section only for the long details (tables, diagrams, the full error list).
@@ -61,9 +61,9 @@ Rules:
 6a. LED-024 FR-1: automated tests for the request checks (split on 2026-12-11 into LED-025 to LED-029)
    - LED-025 Unit tests for the three request checks (Agshin)
    - LED-026 Component tests: a bad request gets the right `400` (Ramin)
-   - LED-027 Component tests: the good answers and the conflicts (Ramin)
+   - LED-027 Component tests: the good answers and the conflicts (Agshin)
    - LED-028 Fix: the right violation wins, and `currency` has a clear message (Ramin)
-   - LED-029 Only supported currencies are accepted (Ramin; Agshin chooses the list first)
+   - LED-029 Only supported currencies are accepted (Agshin; chooses the list first)
 6b. LED-023 Common request errors in the standard shape (broken JSON, wrong method, unknown URL, catch-all) (Agshin)
 8. LED-012 `Idempotency-Key` header (Ramin)
 9. LED-013 FR-2: check the entry request (Stage A) (Agshin)
@@ -72,11 +72,11 @@ Rules:
    - LED-031 The accounts must exist and match the currency (Ramin)
    - LED-032 No overdraft, and nothing is written (Ramin)
 11. LED-015 FR-2: same key twice moves money once (Agshin)
-12. LED-016 FR-2: parallel requests are safe (Agshin)
-13. LED-017 FR-3: the database refuses to change history (Ramin)
+12. LED-016 FR-2: parallel requests are safe (Ramin)
+13. LED-017 FR-3: the database refuses to change history (Agshin)
 14. LED-018 FR-4: reverse an entry (Ramin)
-15. LED-019 FR-6: account statement (Ramin)
-16. LED-020 FR-7: get one entry (Agshin)
+15. LED-019 FR-6: account statement (Agshin)
+16. LED-020 FR-7: get one entry (Ramin)
 17. LED-021 Phase 1 proof: examples 1–3 and the definition of done (Agshin)
 18. LED-022 Update the README (Agshin)
 

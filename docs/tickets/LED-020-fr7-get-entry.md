@@ -3,7 +3,8 @@
 - **Epic:** E2 Balance and statement (FR-7)
 - **Type:** Story
 - **Status:** ⬜ To do
-- **Owner:** Agshin
+- **Assignee:** Ramin
+- **Reviewer:** Agshin
 - **Depends on:** LED-030 to LED-032
 - **FRD:** FR-7, §8.4.5
 

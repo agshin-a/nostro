@@ -3,7 +3,8 @@
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Story
 - **Status:** ⬜ To do (blocked: Agshin chooses the list, then the FRD changes)
-- **Owner:** Ramin
+- **Assignee:** Agshin
+- **Reviewer:** Ramin
 - **Depends on:** LED-028
 - **FRD:** FR-1 (BR-1.4), §2.8
 - **Part of:** LED-024 (split)

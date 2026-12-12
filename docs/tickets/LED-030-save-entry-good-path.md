@@ -3,7 +3,8 @@
 - **Epic:** E3 Post an entry (FR-2)
 - **Type:** Story
 - **Status:** ⬜ To do
-- **Owner:** Ramin
+- **Assignee:** Ramin
+- **Reviewer:** Agshin
 - **Priority:** Highest (the heart of the service)
 - **Depends on:** LED-013 (Agshin), LED-009
 - **FRD:** FR-2 Stage B, §4.2, §5 examples 1 and 2, §8.4.4

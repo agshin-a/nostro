@@ -3,6 +3,7 @@
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Task
 - **Status:** ✅ Done (2026-11-02)
+- **Assignee:** Agshin
 - **Depends on:** LED-003
 - **FRD:** §8.1, §8.4.1
 

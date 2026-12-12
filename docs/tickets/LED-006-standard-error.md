@@ -3,6 +3,7 @@
 - **Epic:** E1 Accounts (cross-cutting, used by every endpoint)
 - **Type:** Story
 - **Status:** ✅ Done (merged 2026-11-07, PR #1)
+- **Assignee:** Agshin
 - **Priority:** High (blocks LED-008 and everything after)
 - **Depends on:** LED-004
 - **FRD:** §8.3 (error shape and codes), §8.2

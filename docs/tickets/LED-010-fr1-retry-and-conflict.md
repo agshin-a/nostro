@@ -3,6 +3,7 @@
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Story
 - **Status:** ✅ Done (merged 2026-12-08, PR #4; commit `b9f6397`)
+- **Assignee:** Agshin
 - **Depends on:** LED-009
 - **FRD:** FR-1, BR-1.5, BR-1.6, §2.10, §8.3 (v1.9)
 

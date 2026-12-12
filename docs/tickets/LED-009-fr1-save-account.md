@@ -3,6 +3,7 @@
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Story
 - **Status:** 🔨 In progress (code, proof by hand and service tests done 2026-11-10; commit and pull request open)
+- **Assignee:** Agshin
 - **Depends on:** LED-006 ✅
 - **FRD:** FR-1 (BR-1.2, BR-1.3, BR-1.8, AC-1.1), §8.4.1, §2.8 (money), mentor context §4 (`JdbcClient`)
 - **Agreed 2026-11-07:** this ticket is the **main path** only. The extras come in their own tickets (see "Out of scope").

@@ -3,6 +3,7 @@
 - **Epic:** E0 Foundation
 - **Type:** Task
 - **Status:** ✅ Done (2026-10-21)
+- **Assignee:** Agshin
 - **Depends on:** none
 - **FRD:** §13 step 4
 

@@ -3,7 +3,8 @@
 - **Epic:** E1 Accounts (cross-cutting, used by every endpoint)
 - **Type:** Task
 - **Status:** ⬜ To do
-- **Owner:** Agshin
+- **Assignee:** Agshin
+- **Reviewer:** Ramin
 - **Depends on:** LED-006
 - **FRD:** §8.3
 

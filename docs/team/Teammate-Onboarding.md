@@ -21,31 +21,45 @@ Then ask me one question: do I want to learn (mentor mode) or to build fast?
 ## Read order
 1. `CLAUDE.md`, then `README.md`.
 2. `docs/tickets/README.md`: the rules for tickets and the board (who works on what).
-3. The tickets of your person (header line `Owner:` (Agshin or Ramin)), and the FRD sections named in them (headings first).
+3. The tickets of your person (header line `Assignee:` Agshin or Ramin; `Reviewer:` is the other person), and the FRD sections named in them (headings first).
 4. `docs/discussions/`: decisions and reviews. Read it before you raise a point again.
 5. `docs/mentor/Nostro-Knowledge-Notes.md` and `software-paradigm/*.md` when a topic needs them. Open the blueprint and the PDF only when a task needs them.
 6. Then run `git log --oneline -5`, `git status`, `git branch`, and compare with what the board says.
 
 ## Who works on what (2026-12-12)
-The feature tickets are split in two halves of the same weight (small = 1, medium = 2, big = 3; 15 points each). Test tickets (LED-025 to LED-029) are **not** counted.
+Every ticket has `Assignee:` (builds it) and `Reviewer:` (the other person reads the PR). Both learn all topics: the hard topics are spread, and the review lets you see the other half.
+
+**Fair split.** Feature tickets: 15 points each (small = 1, medium = 2, big = 3). Test tickets are not counted.
 
 | | Agshin | Ramin |
 |---|---|---|
-| Feature tickets | LED-007 `traceId` · LED-013 entry checks · LED-023 common errors · LED-015 same key twice · LED-016 parallel requests · LED-020 get one entry · LED-021 Phase 1 proof · LED-022 README | LED-012 key header · LED-030, 031, 032 save the entry (split of LED-014) · LED-017 immutable history · LED-018 reverse an entry · LED-019 statement |
-| Test tickets (not counted) | LED-025 | LED-026, 027, 028, 029 |
+| Hard core | LED-015 same key twice (idempotency) | LED-030, 031, 032 save the entry (transactions), LED-016 parallel requests (locks) |
+| Database | LED-017 immutable history (Flyway, trigger) | LED-018 reverse an entry |
+| Web / API | LED-013 entry checks, LED-019 statement, LED-007 `traceId`, LED-023 common errors | LED-012 key header, LED-020 get one entry |
+| Proof and docs | LED-021 Phase 1 proof, LED-022 README | none |
+| Tests (not counted) | LED-025, 027, 029 | LED-026, 028 |
 
-- One ticket has one owner. Do not start a ticket that has another owner.
-- **Waits:** Agshin's LED-013 waits for Ramin's LED-012. Ramin's LED-030 waits for Agshin's LED-013. Ramin's LED-018 waits for Agshin's LED-015 and LED-016.
-- The parent tickets LED-014 and LED-024 are only summaries. Work on the children.
+**Rules so both learn everything**
+1. **Cross review:** the other person reads every PR and asks questions.
+2. **Teach-back:** after each hard ticket, the author explains it in 10 minutes to the other (what it is for, what went wrong).
+3. **PR text:** every PR has "What I learned" in 3 lines.
+4. **Pair on LED-016** (parallel requests). It is the most important test in the project.
 
-## Ramin's tickets
-One branch and one PR per ticket (`LED-012`, ...). Open the ticket file in `docs/tickets/` before you start. Suggested order:
+**Waits:** Agshin's LED-013 waits for Ramin's LED-012. Ramin's LED-030 waits for Agshin's LED-013. Agshin's LED-027 waits for Ramin's LED-026. Ramin's LED-018 waits for Agshin's LED-015 and Ramin's LED-016.
 
-1. **LED-012** `LED-012-idempotency-key-header.md`: the `Idempotency-Key` header check on a temporary `POST /api/v1/journal-entries` that answers `204`. Small. Merge it fast, because Agshin's LED-013 waits for it.
-2. **LED-026** to **LED-029** (tests and fixes of the account create): `LED-026-component-tests-bad-requests.md`, `LED-027-component-tests-account-answers.md`, `LED-028-fix-violation-order-and-currency-message.md`, `LED-029-supported-currencies.md` (blocked until Agshin chooses the currency list). LED-027 and LED-028 can run in parallel after LED-026.
-3. **LED-030** `LED-030-save-entry-good-path.md`: save the entry in one transaction. Starts only after Agshin merges LED-013. Ask Agshin first.
-4. **LED-031** `LED-031-entry-account-checks.md`, then **LED-032** `LED-032-entry-no-overdraft.md`.
-5. **LED-017**, **LED-019**, then **LED-018** (it waits for Agshin's LED-015 and LED-016).
+One ticket has one assignee. Do not start a ticket that has another assignee. LED-014 and LED-024 are only parent summaries; work on the children.
+
+## Ramin's tickets, in order
+One branch and one PR per ticket (`LED-012`, ...). Open the ticket file in `docs/tickets/` first.
+
+1. **LED-012** `Idempotency-Key` header on a temporary `POST /journal-entries` (`204`). Small. Merge it fast: Agshin's LED-013 waits for it.
+2. **LED-026**, then **LED-028**: component tests for a bad request, and the two bugs they find.
+3. **LED-030**, **LED-031**, **LED-032**: save the entry (starts after Agshin merges LED-013; ask Agshin first).
+4. **LED-020**: get one entry.
+5. **LED-016** (with Agshin), then **LED-018**.
+
+## Agshin's tickets, in order
+LED-025 (unit tests), LED-013 (after Ramin merges LED-012), LED-007, LED-023, LED-027 (after Ramin's LED-026), LED-029 (after LED-028; Agshin chooses the currency list), LED-015, LED-017, LED-019, LED-021, LED-022. NOS-001 and NOS-002 stay parked.
 
 ## Your first question to Ramin
 "Do you want to **learn** or to **build fast**?"

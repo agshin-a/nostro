@@ -3,7 +3,8 @@
 - **Epic:** E3 Post an entry (FR-2)
 - **Type:** Story
 - **Status:** ⬜ To do
-- **Owner:** Agshin
+- **Assignee:** Agshin
+- **Reviewer:** Ramin
 - **Depends on:** LED-012
 - **FRD:** FR-2 Stage A, §8.4.4
 
