@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 
@@ -130,6 +131,30 @@ public class GlobalExceptionHandler {
                                     ACCOUNT_NOT_FOUND,
                                     ResourceBundle.getBundle("ValidationMessages")
                                         .getString(ACCOUNT_NOT_FOUND))))
+                        .build())
+                .build());
+  }
+
+  @ExceptionHandler(MissingRequestHeaderException.class)
+  public ResponseEntity<ErrorResponse> handleMissingHeader(MissingRequestHeaderException ex) {
+    ErrorCode errorCode = ErrorCode.NOS1000;
+
+    return ResponseEntity.status(errorCode.getStatus())
+        .body(
+            ErrorResponse.builder()
+                .traceId("placeholder")
+                .timestamp(Instant.now())
+                .error(
+                    ErrorBody.builder()
+                        .status(String.valueOf(errorCode.getStatus()))
+                        .code(errorCode)
+                        .category(errorCode.getCategory())
+                        .details(
+                            List.of(
+                                new ErrorDetail(
+                                    "header:" + ex.getHeaderName(),
+                                    "REQUIRED",
+                                    "A value is required")))
                         .build())
                 .build());
   }
