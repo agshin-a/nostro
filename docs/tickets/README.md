@@ -29,6 +29,7 @@ Rules:
 3. One ticket = one or more commits. The commit message starts with the ticket number: `LED-009: save the account`.
 4. A ticket that grows too big is split. Add a new number. Do not stretch the old one.
 5. New idea or bug during work: make a new ticket. Do not hide it inside the current one.
+6. **New code brings its tests in the same ticket.** A new validator and its unit tests (one per rule row) go in one PR. A separate test ticket only for old code that has no tests yet (like LED-025). (Agshin, 2026-12-14.)
 
 ## Epics
 - **E0 Foundation:** skeleton, Docker, tables, housekeeping.
@@ -36,6 +37,7 @@ Rules:
 - **E2 Balance and statement (FR-5, FR-6, FR-7):** reading.
 - **E3 Post an entry (FR-2):** the heart.
 - **E4 Safety (FR-3 and the final proof).**
+- **E6 Markets (several countries):** market profile, audit trail, cells, compliance, KYC, reporting, cross-market transfer. Starts after Phase 1. See `docs/discussions/2026-12-13-multi-market-design.md`.
 - **E5 Reversal (FR-4).**
 
 ## Board (updated 2026-11-07)
@@ -79,6 +81,18 @@ Rules:
 16. LED-020 FR-7: get one entry (Ramin)
 17. LED-021 Phase 1 proof: examples 1–3 and the definition of done (Agshin)
 18. LED-022 Update the README (Agshin)
+
+### ⬜ E6 Markets (after Phase 1, LED-021; assignees decided then)
+- LED-033 Market profile: one build, one profile per market
+- LED-034 Audit trail with a hash chain
+- LED-035 Inter-cell accounts and the two entries of a cross-market transfer
+- NOS-003 `compliance-service` and the `ComplianceRules` strategy
+- NOS-004 Market rules in the database, with a start date
+- NOS-005 `kyc-service` with a stub adapter
+- NOS-006 Two market cells on your computer (data residency)
+- NOS-007 Gateway: send each request to the home market
+- NOS-008 `reporting-service`: one regulator report from events
+- NOS-009 A transfer between two markets (saga in `payment-service`)
 
 ### ⬜ DevOps track (alongside, one at a time)
 - NOS-002 Local CI with Jenkins in Docker (after LED-009 is merged)

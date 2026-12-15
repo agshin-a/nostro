@@ -6,7 +6,7 @@
 - **Assignee:** Agshin
 - **Reviewer:** Ramin
 - **Depends on:** LED-028
-- **FRD:** FR-1 (BR-1.4), §2.8
+- **FRD:** FR-1 (BR-1.4, AC-1.8), FR-12 (BR-12.3, the market profile), §2.8
 - **Part of:** LED-024 (split)
 
 ## Business requirement
@@ -20,7 +20,7 @@ An account in a currency the bank does not support must be refused at the door, 
 ## Rules
 - **BR-1.4 (to change in the FRD first):** the currency must be one of the **supported** currencies. The list is a business decision.
 - Proposed starting list, Agshin decides: `PLN`, `EUR`, `USD`, `GBP`, `JPY`, `BHD`. It covers the three decimal cases of FRD §2.8: 2 (PLN), 0 (JPY), 3 (BHD).
-- The list lives in configuration (`application.yml`), not in a Java `if`. Adding a currency is a config change.
+- The list lives in configuration (`application.yml`), not in a Java `if`. Adding a currency is a config change. It is part of the **market profile** (FRD FR-12, BR-12.3): later every market cell has its own list.
 
 ## The answer
 
@@ -44,10 +44,10 @@ Same as `XYZ` today. No new error code.
 ## Acceptance criteria
 - [ ] `XXX`, `XAU` and `XYZ` give `400 LDG1001`.
 - [ ] Every currency in the list is accepted, and `Balance.of` gives the right decimals for each (`"0.00"`, `"0"`, `"0.000"`).
-- [ ] The list is read from configuration. Removing a currency there makes it refused.
-- [ ] FRD BR-1.4 and AC-1.4 are updated, with a row in the change history.
+- [ ] The list is read from configuration. Removing a currency there refuses **new** accounts in it. Existing accounts and their entries keep working (BR-1.4, BR-2.3).
+- [ ] FRD BR-1.4 and AC-1.8 are already written (v2.0). Agshin puts the final list in the FRD example and in the config.
 
 ## For the developer
-- FRD first. Do not start the code before Agshin has chosen the list.
+- FRD v2.0 already has the rule (BR-1.4, AC-1.8). Do not start the code before Agshin has chosen the list.
 - A validator that reads configuration needs a Spring bean. Think about how `CurrencyValidator` gets the list.
 - The unit tests of LED-025 for `CurrencyValidator` change here: which of their cases are now different?
