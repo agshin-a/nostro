@@ -8,8 +8,10 @@ import com.nostro.ledger.error.ErrorDetail;
 import com.nostro.ledger.error.ErrorResponse;
 import com.nostro.ledger.error.exceptions.AccountCodeConflictException;
 import com.nostro.ledger.error.exceptions.AccountNotFoundException;
+import com.nostro.ledger.error.violations.Violations;
 import jakarta.validation.ConstraintViolation;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -17,10 +19,12 @@ import java.util.ResourceBundle;
 import java.util.stream.Collectors;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @ControllerAdvice
 public class GlobalExceptionHandler {
@@ -157,5 +161,23 @@ public class GlobalExceptionHandler {
                                     "A value is required")))
                         .build())
                 .build());
+  }
+
+  @ExceptionHandler(HandlerMethodValidationException.class)
+  public ResponseEntity<ErrorResponse> handleMethodValidations(
+      HandlerMethodValidationException ex) {
+
+    ErrorCode errorCode = ErrorCode.NOS1000;
+
+
+        List<ParameterValidationResult>result = ex.getParameterValidationResults();
+
+     // Map<Violations,List<ParameterValidationResult>> mapping =Map.of()
+
+
+
+
+
+    return null;
   }
 }

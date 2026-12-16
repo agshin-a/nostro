@@ -17,7 +17,8 @@ import org.springframework.web.bind.annotation.RestController;
 public class LedgerJournalController {
   @PostMapping("/journal-entries")
   ResponseEntity<Void> isValidIdempotencyKey(
-      @RequestHeader("Idempotency-Key") @NotBlank @Size(max = 100) String idempotencyKey) {
+      @RequestHeader("Idempotency-Key") @NotBlank (message = "{REQUIRED}") @Size(max = 100, message = "{TOO_LONG}")
+      String idempotencyKey) {
     return ResponseEntity.noContent().build();
   }
 }
