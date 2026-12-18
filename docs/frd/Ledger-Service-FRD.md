@@ -5,7 +5,7 @@
 | **Service**  | `ledger-service`                                                    |
 | **Owner**    | Agshin                                                              |
 | **Author**   | Claude (architect)                                                  |
-| **Version**  | 2.2, 2026-12-17 (history in §14)                                    |
+| **Version**  | 2.3, 2026-12-18 (history in §14)                                    |
 | **Status**   | Phase 1 ready for design                                            |
 | **Based on** | Blueprint §5.3, §5.4, §6 (ledger), §13 (regulation) and T01 (double-entry accounting) |
 
@@ -360,7 +360,7 @@ So the one formula becomes two concrete ones, depending on the type:
 >
 > **The service doesn't add up all lines every time** someone asks. It keeps the **current balance stored** on the account and updates that number in the same save as each new entry (FR-2, FR-5). The nightly check (FR-9) proves the stored number still equals the sum of all lines.
 
-A **negative** balance on a customer account would mean the customer owes the bank (an overdraft). Nostro doesn't offer overdrafts, so customer accounts may never go below 0 (FR-2, BR-2.9).
+A **negative** balance on a customer account would mean the customer owes the bank (an overdraft). Nostro doesn't offer overdrafts, so customer accounts may never go below 0 (FR-2, BR-2.9). The one exception, from Phase 2, is a card payment the bank can't refuse (BR-8.9): the customer then owes the money, and the card is blocked until it is paid back. That is a debt to collect, not an overdraft product.
 
 ### 2.6 Journal entry and posting
 
@@ -447,9 +447,11 @@ A saved entry is **never changed or deleted**. A mistake is corrected by adding 
 | **Audit trail** | The record of who did what and when, kept forever | "entry #42 created by payment-service at 10:15 UTC" |
 | **Balance** | How much is in an account now (§2.5) | 69.00 PLN |
 | **Balanced entry** | Debits = credits, for each currency, inside one entry | 3100 D = 3100 C |
+| **Book balance** | All of a customer's money: what they can spend plus what is held (FR-8, Phase 2) | 56.00 + 0.00 |
 | **Business reference** | The ID of the business event in the calling service, to find it later | transfer ID `TRF-2026-000777` |
 | **Business type** | What kind of event the entry is | `TRANSFER_INTERNAL` |
 | **camt.053** | The standard daily bank-statement file a partner bank sends (Phase 3) | — |
+| **Capture** | Taking the money of a hold when the payment is done; all at once or in parts (FR-8, Phase 2) | the café sends 44.00 |
 | **Cell** | A full copy of Nostro's services with its own database, for one market (§1.5, FR-12) | cell `PL`, cell `DE` |
 | **Chart of accounts** | The list of all ledger accounts and their types | §5.1 |
 | **Commit / rollback** | Make all changes of a database transaction final / throw them all away | — |
@@ -458,8 +460,9 @@ A saved entry is **never changed or deleted**. A mistake is corrected by adding 
 | **Data residency** | The rule that a market's data must be stored inside a given country or region | EU data in the EU |
 | **Debit (D)** | The left-hand side of a posting (§2.4) | — |
 | **Effective date** | The business day an entry counts for | 2026-10-19 |
+| **Force post** | A card payment the bank must book without asking first, even if the money is not enough (BR-8.9, Phase 2) | an offline purchase on a plane |
 | **Hash chain** | Each audit record holds the hash of the one before it, so a changed record breaks the chain and shows (FR-13) | — |
-| **Hold** | Money blocked for a pending payment: not spendable, not gone yet (Phase 2) | hotel deposit on a card |
+| **Hold** | Money put aside for a pending payment: not spendable, not gone yet. The ledger keeps one record per hold (FR-8, Phase 2) | a café card payment before the shop sends the final amount |
 | **Home market** | The market of the customer's contract. It decides the rules and the cell. It is set at sign-up, never sent by the client. | `PL` |
 | **Hot account** | An account that almost every entry touches, so every entry waits for its lock (§9.2.5) | `BANK:INCOME:FEES:PLN` |
 | **Idempotency key** | The caller's ticket number that stops double processing (§2.9) | `pay-777` |
@@ -496,6 +499,7 @@ A saved entry is **never changed or deleted**. A mistake is corrected by adding 
 |---|---|---|
 | `account-service` | Creates ledger accounts when a customer opens a bank account; reads balances and statements for the app | 1 |
 | `payment-service` | Posts entries for deposits, transfers and fees; reverses wrong entries; later holds and releases money | 1 (holds: 2) |
+| `card-service` | Places, captures and releases holds for card payments; the only caller allowed to send the "can't refuse" card entries (BR-8.9) | 2 |
 | Back-office staff (through a back-office app) | Look up entries; post manual corrections with a second person's approval | Later |
 | The ledger's own nightly job | Checks that the books add up (FR-9) | 2 |
 | Compliance, KYC and reporting services | They do **not** call the ledger. `payment-service` asks compliance first. Reporting reads the ledger's events (FR-10). | 3 |
@@ -594,13 +598,14 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     direction LR
-    AVAILABLE --> HELD: payment starts
-    HELD --> SETTLEMENT: payment settles
-    HELD --> AVAILABLE: payment fails
-    SETTLEMENT --> [*]
+    state "Receiving account" as RECV
+    AVAILABLE --> HELD: hold placed
+    HELD --> RECV: hold captured (the payment is done)
+    HELD --> AVAILABLE: hold released or expired
+    RECV --> [*]
 ```
 
-Each arrow is one normal journal entry. The ledger needs no special "hold" feature. Details in FR-8.
+Each arrow is one normal journal entry. Next to the money, the ledger keeps **one record per hold**, so it knows which payment each held amount belongs to (decided 2026-12-18). Details in FR-8.
 
 ### 4.4 Markets and cells (Phase 3)
 
@@ -843,7 +848,7 @@ Each FR follows the same pattern: **why** the business needs it → **in plain w
 
 - **BR-2.7** **Idempotency** (§2.9): same key + same content → return the original entry, nothing moves. Same key + different content → `LDG1004`. "Same content" means the same business type, business reference, effective date and postings.
 - **BR-2.8** All accounts exist, and each posting's currency equals its account's currency.
-- **BR-2.9** **No overdraft:** after the entry, no account with allow negative = no may be below 0. If one would be, the **whole** entry is rejected (`LDG2001`). The check uses each account's **net** effect, so the same account may appear on more than one line.
+- **BR-2.9** **No overdraft:** after the entry, no account with allow negative = no may be below 0. If one would be, the **whole** entry is rejected (`LDG2001`). The check uses each account's **net** effect, so the same account may appear on more than one line. From Phase 2 there is one narrow exception: card payments the bank can't refuse (BR-8.9).
 - **BR-2.10** **All or nothing:** the entry, its postings, the idempotency key and all balance changes are saved in **one** database transaction. A half-written entry never exists.
 - **BR-2.11** **Concurrency:** 100 entries hitting the same account at the same moment give the **exact** correct final balance. No lost updates, and no request fails because of a deadlock. (This is the T15 test, the most important test in the project.)
 - **BR-2.12** **Audit:** every entry records when it was created (UTC) and which service or user created it.
@@ -1028,6 +1033,7 @@ flowchart LR
 - **BR-6.3** **Cursor pagination** (blueprint §5.4): default 20 items, maximum 100 per page. The next page is asked for as "items older than *this* one", so new postings arriving while the user scrolls cause **no duplicates and no gaps**.
 - **BR-6.4** Optional filter: a date range on created-at date (inclusive).
 - **BR-6.5** An account with no postings returns an empty list, not an error.
+- **BR-6.6** (Phase 2) The steps of a hold are not statement lines: placing, releasing and expiring a hold are not payments. Open holds are shown as a separate "pending" list (BR-8.11).
 
 **Acceptance criteria**
 
@@ -1062,13 +1068,153 @@ flowchart LR
 
 ### FR-8. Holds: reserve money for a pending payment · Phase 2
 
-**Why:** a payment to another bank (SEPA) takes time. Between "sent" and "confirmed", the customer must not spend the same money again, but the money hasn't left the bank yet either.
+**Why:** some payments are not finished at once. A card payment is approved in a few seconds, but the shop sends the final amount a day or more later. A payment to another bank (SEPA) is sent now and confirmed later. In between, the customer must not spend the same money twice, but the money has not left the bank yet. So the ledger puts the money aside: it **holds** it.
 
 > [!tip] 💡 In plain words
-> Like a hotel **blocking** money on your card at check-in. Each customer has two pots: `AVAILABLE` (can spend) and `HELD` (blocked). Payment starts: AVAILABLE → HELD. Payment succeeds: HELD → the bank's settlement account (now it's really gone). Payment fails: HELD → AVAILABLE (you get it back).
+> A **hold** puts money aside. The customer can't spend it, but it is still the customer's money. Later the hold ends in one of three ways: the money is **taken** (the payment is done), the money is **given back** (the payment was cancelled), or the hold **runs out** after some days and the money is given back.
 
-- **BR-8.1** Each step is a normal FR-2 entry with its own business type (to be named in Phase 2). No special mechanism.
-- **BR-8.2** The customer's spendable balance = the balance of `CUST:{id}:AVAILABLE`.
+**Decided on 2026-12-18** (owner; `docs/discussions/2026-12-18-cards-and-card-processors.md`, decisions D1 and D2):
+
+1. The ledger keeps **two pots and a list.** Each customer has `CUST:{id}:AVAILABLE` (money the customer can spend) and `CUST:{id}:HELD` (money put aside). The ledger also keeps a **list of holds**, one record per payment. The pots keep the balances right; the list says which payment each held amount belongs to.
+2. In a few card cases the bank **can't refuse** a payment, even when the customer's money is not enough. Only then may a balance go below 0 (BR-8.9).
+
+**Why a list, and not only the pots:** A has 100.00 and pays 40.00 at a café and 20.00 for a taxi. Both are held: available 40.00, held 60.00. Then the taxi is cancelled. With only the pots, the ledger knows "60.00 is held", but not which part was the taxi. With the list, it finds the taxi's hold and gives back exactly its 20.00.
+
+**What a hold record keeps**
+
+| Field | Meaning | Example |
+|---|---|---|
+| hold ID | The ledger's ID of the hold | `H1` |
+| account | The customer account whose money is held | `CUST:A:AVAILABLE` |
+| amount | How much was put aside | 40.00 PLN |
+| taken | How much has been taken so far | 0.00 |
+| status | Where the hold is in its life (diagram below) | `PENDING` |
+| ends at | When the hold runs out by itself | 2026-12-25 10:30 UTC |
+| caller's reference | The caller's ID of the payment, to find the hold again | the card processor's authorization ID |
+
+**The four moves.** Each move that moves money is one normal, balanced entry (FR-2).
+
+| Move | Who starts it | What the caller sends | Money (the entry) | The hold after it |
+|---|---|---|---|---|
+| **Place** | the caller | account, amount, end time, reference, idempotency key | D `AVAILABLE` / C `HELD` | `PENDING` |
+| **Capture** (take the money) | the caller | hold ID, amount, the account that receives the money, idempotency key | D `HELD` (up to what is left) and D `AVAILABLE` (any extra, BR-8.5) / C the receiving account | `PARTIALLY_CAPTURED` or `CAPTURED` |
+| **Release** (give it back) | the caller | hold ID, idempotency key | D `HELD` / C `AVAILABLE`, for what is left | `RELEASED` |
+| **Expire** (it runs out) | the ledger's own job | — | D `HELD` / C `AVAILABLE`, for what is left | `EXPIRED` |
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> PENDING: place
+    PENDING --> PARTIALLY_CAPTURED: capture a part
+    PARTIALLY_CAPTURED --> PARTIALLY_CAPTURED: capture a part
+    PENDING --> CAPTURED: capture all
+    PARTIALLY_CAPTURED --> CAPTURED: capture the rest
+    PENDING --> RELEASED: release
+    PARTIALLY_CAPTURED --> RELEASED: release the rest
+    PENDING --> EXPIRED: end time passed
+    PARTIALLY_CAPTURED --> EXPIRED: end time passed
+    CAPTURED --> [*]
+    RELEASED --> [*]
+    EXPIRED --> [*]
+```
+
+**Business rules**
+
+- **BR-8.1** Every move that moves money is a normal FR-2 entry with its own business type (for example `HOLD_PLACE`, `HOLD_CAPTURE`, `HOLD_RELEASE`, `HOLD_EXPIRE`; the final names are chosen when Phase 2 starts). These business types come only from the hold moves. The normal entry call (FR-2) refuses them, as it refuses `REVERSAL` (BR-2.5).
+- **BR-8.2** The money the customer can spend is the balance of `CUST:{id}:AVAILABLE`. All of the customer's money, the **book balance**, is `AVAILABLE` + `HELD`.
+- **BR-8.3** A hold is placed only if `AVAILABLE` covers it (the no-overdraft rule, BR-2.9). Otherwise it is refused (`LDG2001`) and nothing changes. For a card, this is "declined, not enough money".
+- **BR-8.4** A hold can be taken in one go or in several parts, for example an online order sent in two parcels. The record counts what has been taken.
+- **BR-8.5** The amount taken may be bigger than the hold, for example with a tip. The extra comes from `AVAILABLE`, and the no-overdraft rule applies to it, except in the cases of BR-8.9.
+- **BR-8.6** Release and expiry give back **what is left** of the hold. A hold that is `CAPTURED`, `RELEASED` or `EXPIRED` is **closed**. A closed hold never changes again.
+- **BR-8.7** Every hold has an end time, set by the caller. When it passes, the ledger's job gives back what is left and marks the hold `EXPIRED`. Typical end times for cards: about 7 days; for hotels and car rental about 30 days.
+- **BR-8.8** Place, capture and release use an idempotency key, like every call that moves money (§2.9). The same request twice gives the same answer and moves money once.
+- **BR-8.9** **Money the bank can't refuse: the only exception to BR-2.9.** In a few card cases, the card rules make the bank pay even when the customer's money is not enough:
+  - the shop's final amount is bigger than the hold, and `AVAILABLE` can't cover the extra;
+  - a final amount arrives **without** a hold: an offline payment (for example on a plane), or a hold that has already run out;
+  - the card network approved a payment for the bank while the bank was down ("stand-in").
+
+  Only for these cases, and only with a short, fixed list of business types, may the customer's `AVAILABLE` go below 0. Only one trusted caller may send them: `card-service` (how the ledger knows the caller is decided with login, Keycloak, later). After such an entry, the ledger publishes `AccountBelowZero` (FR-10, BR-10.5). The card service then blocks the card until the balance is 0 or more again, and the bank asks the customer for the money.
+- **BR-8.10** A balance below 0 from BR-8.9 is a **debt** that the customer must pay back. It is not an overdraft product: Nostro still offers no overdrafts (§10.1). A normal payment, a transfer and a new hold are still refused when the money is not there.
+- **BR-8.11** The statement (FR-6) shows only real money movements. Placing, releasing and expiring a hold are not statement lines. Open holds are shown as a separate "pending" list.
+- **BR-8.12** The ledger doesn't know what a card is. A hold is a general feature: card payments and SEPA payments use the same moves.
+
+**Story: the café and the taxi.** Start: A has 100.00 available. (Amounts in the entries are in minor units, as in FR-4.)
+
+| Entry 1 `HOLD_PLACE`: hold H1, café | D | C |
+|---|---|---|
+| `CUST:A:AVAILABLE` | 4000 | |
+| `CUST:A:HELD` | | 4000 |
+
+| Entry 2 `HOLD_PLACE`: hold H2, taxi | D | C |
+|---|---|---|
+| `CUST:A:AVAILABLE` | 2000 | |
+| `CUST:A:HELD` | | 2000 |
+
+| Entry 3 `HOLD_RELEASE`: H2, the taxi is cancelled | D | C |
+|---|---|---|
+| `CUST:A:HELD` | 2000 | |
+| `CUST:A:AVAILABLE` | | 2000 |
+
+| Entry 4 `HOLD_CAPTURE`: H1, the café sends 44.00 (a 4.00 tip) | D | C |
+|---|---|---|
+| `CUST:A:HELD` | 4000 | |
+| `CUST:A:AVAILABLE` | 400 | |
+| `BANK:CARD:SETTLEMENT:PLN` | | 4400 |
+
+| Moment | A available | A held | A book balance | H1 | H2 |
+|---|---|---|---|---|---|
+| Start | 100.00 | 0.00 | 100.00 | — | — |
+| After entry 1 | 60.00 | 40.00 | 100.00 | `PENDING` | — |
+| After entry 2 | 40.00 | 60.00 | 100.00 | `PENDING` | `PENDING` |
+| After entry 3 | 60.00 | 40.00 | 100.00 | `PENDING` | `RELEASED` |
+| After entry 4 | 56.00 | 0.00 | 56.00 | `CAPTURED` | `RELEASED` |
+
+A's statement shows one line: the café payment, −44.00 (BR-8.11). While they were open, the café and the taxi were in the "pending" list. `BANK:CARD:SETTLEMENT:PLN` is the account where card payments wait until the card network is paid (discussion §6).
+
+**The "can't refuse" case (BR-8.9).** A has 10.00 available and no hold. A purchase of 25.00 made on a plane, offline, arrives the next day:
+
+| Entry 5 `CARD_FORCED_PAYMENT` (example name) | D | C |
+|---|---|---|
+| `CUST:A:AVAILABLE` | 2500 | |
+| `BANK:CARD:SETTLEMENT:PLN` | | 2500 |
+
+A's available balance is now −15.00. The ledger publishes `AccountBelowZero`, the card service blocks the card, and the bank asks A for the 15.00.
+
+**Why each rule exists**
+
+- *A list, not only the pots:* to take or give back exactly one payment's money (the taxi), and to know when each hold runs out.
+- *A hold only when the money is there:* the bank never promises money the customer doesn't have.
+- *Taking in parts, and taking more:* shops really send final amounts like that (two parcels, a tip).
+- *A closed hold never changes:* changing it again would take or give money twice.
+- *An end time for every hold:* without one, money could stay blocked forever.
+- *The narrow exception:* the card rules force the bank to pay in these few cases. Writing the debt on the customer's account shows it honestly. Hiding it in a bank account would let the customer keep spending.
+- *Hold steps are not statement lines:* the customer cares about payments, not about money being put aside and given back.
+
+> [!warning] ⚠️ Traps
+> - Giving money back **by amount** instead of **by hold ID**: two holds of 20.00 can't be told apart.
+> - A hold **without an end time**.
+> - Taking more than the hold **without** the no-overdraft check (only the BR-8.9 cases may skip it).
+> - Letting **any** caller send the "can't refuse" business types.
+> - Showing "hold placed" and "hold released" as **payments** in the statement.
+
+**Errors:** `LDG2001` (not enough money), `LDG1004` (same key, other content), `NOS1000` (a bad request). New codes for "unknown hold" and "the hold is closed" are added to §8.3 when the Phase 2 API is designed.
+
+**Acceptance criteria** (Phase 2)
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-8.1 | A has 100.00 available | A hold of 40.00 is placed (café) | 201; hold H1 `PENDING`; A available 60.00, held 40.00 |
+| AC-8.2 | A has 30.00 available | A hold of 40.00 is placed | 422 `LDG2001`; nothing changes |
+| AC-8.3 | H1 40.00 and H2 20.00 are `PENDING` | H2 is released | H2 `RELEASED`; A available +20.00; H1 unchanged |
+| AC-8.4 | H1 40.00 `PENDING`; A has 60.00 available | 44.00 is captured from H1 | H1 `CAPTURED`; A held 0.00, available 56.00; one balanced entry; the receiving account +44.00 |
+| AC-8.5 | H1 40.00 `PENDING` | 25.00 is captured, later 15.00 | After the first: H1 `PARTIALLY_CAPTURED`, 25.00 taken. After the second: H1 `CAPTURED` |
+| AC-8.6 | H1 40.00 `PARTIALLY_CAPTURED` (10.00 taken); its end time has passed | The expiry job runs | H1 `EXPIRED`; the 30.00 left goes back to available |
+| AC-8.7 | H1 is `CAPTURED` | H1 is captured or released again | Refused; nothing changes |
+| AC-8.8 | A hold was placed with key `card-auth-1` | The same request comes again with the same key | 200; the same hold; A's money is held once |
+| AC-8.9 | A has 10.00 available and no hold | `card-service` sends a "can't refuse" entry of 25.00 | 201; A available −15.00; `AccountBelowZero` is published |
+| AC-8.10 | A has 10.00 available | An entry of 25.00 with a normal business type takes money from A | 422 `LDG2001`; nothing changes |
+| AC-8.11 | — | A "can't refuse" business type is sent through the normal entry call (FR-2) | 400 `NOS1000`; nothing changes |
+| AC-8.12 | H1 placed, H2 placed and released, H1 captured with 44.00 | A's statement is read | One line: the café payment, −44.00. No lines for placing or releasing |
 
 ### FR-9. Nightly self-check · Phase 2
 
@@ -1091,6 +1237,7 @@ The check runs **in each cell** on its own database. It reads every posting, so 
 - **BR-10.2** The event is saved in the **same transaction** as the entry (the *outbox pattern*), so it's never lost, and never sent for an entry that was rolled back.
 - **BR-10.3** An event may arrive **more than once**; consumers must handle duplicates.
 - **BR-10.4** Every event says which market cell it comes from (`marketCode` of the market profile). The reporting service of a market reads only the events of its own cell.
+- **BR-10.5** When a customer account goes below 0 under BR-8.9, the ledger publishes `AccountBelowZero` (account, new balance, entry ID), so the card service can block the card and the bank can ask for the money.
 
 ### FR-11. Reconciliation with the sponsor bank · Phase 3
 
@@ -1968,7 +2115,8 @@ Almost every entry touches one or two bank accounts: a fee (`BANK:INCOME:FEES:PL
 - Customers, names and IBANs (`customer-service`, `account-service`)
 - Login and security (Keycloak, later). In Phase 1, the API is open on localhost.
 - Currency exchange (FX) between accounts
-- Interest, loans, cards, overdrafts
+- Interest, loans and overdraft products (a credit line). A balance below 0 from BR-8.9 is a debt to collect, not an overdraft product.
+- Cards: the ledger side is decided (FR-8, Phase 2); the card side is planned as epic E7 (proposal): see `docs/discussions/2026-12-18-cards-and-card-processors.md`.
 - Closing an account
 - Kafka (FR-10 waits for T33)
 - The compliance, KYC and reporting services and the gateway. They are planned (epic E6, §1.5). The ledger works without them.
@@ -2056,6 +2204,7 @@ These are design decisions only the owner can make. Write the answers in your no
 6. ☐ **Then FR-2 to FR-7, one at a time**, in FR order. Each FR ends with its ACs green, and each new query is proven on the lab data (§9.2.4). Ask for a review before starting the next one.
 7. ☐ **Phase 1 is done** when every box in §11 is ticked.
 8. ☐ **After Phase 1:** the market parts (FR-12, FR-13, §1.5) are built as epic E6. Read `docs/discussions/2026-12-13-multi-market-design.md` first.
+9. ☐ **Cards:** the ledger side is decided (FR-8 holds, BR-8.9); the card side (card processors in Pismo style, ISO 8583, PCI DSS) is a proposal, epic E7, built after the holds of FR-8. Read `docs/discussions/2026-12-18-cards-and-card-processors.md` first; its §11 says what comes in which phase.
 
 > [!tip] 💡 In plain words
 > **Think → design → build.** Steps 1–3 are thinking and design (no code), step 4 sets up the empty project, and steps 5–7 are the real coding, one FR at a time. If you're ever unsure what to do next, come back here and find the first empty box.
@@ -2066,6 +2215,7 @@ These are design decisions only the owner can make. Write the answers in your no
 
 | Version | Date | Change |
 |---|---|---|
+| 2.3 | 2026-12-18 | **FR-8 rewritten for Phase 2** with the owner's decisions of 2026-12-18 (cards discussion `docs/discussions/2026-12-18-cards-and-card-processors.md`, D1 and D2): two pots **and a list of holds** (one record per payment); four moves (place, capture in parts or more than held, release, expire); BR-8.1 to BR-8.12 and AC-8.1 to AC-8.12; **the only exception to BR-2.9**: money the bank can't refuse (BR-8.9), a debt and not an overdraft product (BR-8.10); hold steps are not statement lines (BR-8.11, BR-6.6). Also: §2 note on negative balances, glossary (book balance, capture, force post, hold), §3 `card-service` as a Phase 2 caller, §4.3 diagram, a note in BR-2.9, FR-10 BR-10.5 (`AccountBelowZero`), §10.1, §13 step 9. No Phase 1 behaviour changes. |
 | 2.2 | 2026-12-17 | **Size and speed** planned for the whole service (owner's request: query optimization across Nostro, as real requirements). New goal G8, two incident rows in §1.3, glossary terms (hot account, index, p95, partition, query plan, read replica). §9 split into §9.1 and the new §9.2: planning numbers (A9), every query and its index, how speed is proven on lab data, hot accounts, growth (replica, retention, partitions). NFR-13 to NFR-16. Incident drills 1 to 4 (§9.2.4) with postmortems. §8.4.3: the open points about the tables are decided (`position`, a copy of `created_at`, `balance_after`, one index). §8.4.4: keep locks short. §8.4.5: unique index on `reversed_entry_id` enforces BR-4.3. FR-9 runs on a replica. A3: keys kept 35 days. §10.1, §10.3, §11 item 9, §12 question 8, §13 step 6. |
 | 2.1 | 2026-12-15 | §8.3: `NOS1001` now has one `details` item instead of `[]` (owner's decision during NST-23). New body violations `UNREADABLE` (target `body`) and `WRONG_TYPE` (target `body:` + field path), both `NOS`, with fixed messages. The parser's text is never sent. Reason: the code alone did not say which field was wrong; good public APIs name the field, never the value. `NOS1002` (405) now sends the `Allow` header, as the HTTP standard requires (RFC 9110). |
 | 2.0 | 2026-12-13 | Nostro is now designed for **several markets** (owner's decision, discussion of 2026-12-13). New §1.5 (markets and cells), goals G6 and G7, two incident rows in §1.3, §2.8 (supported currencies), glossary terms, §3 (new actors), §4.4 (diagram of cells), Example 7 (transfer between two markets), FR-12 (one ledger per market), FR-13 (audit trail with a hash chain), changes in FR-1 (BR-1.4: the currency must be on the market's list, AC-1.8), FR-9 (audit chain check), FR-10 (BR-10.4: `marketCode` in events), §7, §8.2 (no market in a request), §8.3 (`LDG1001` text), NFR-9 to NFR-12, §10 (scope, assumptions A5 to A8, open points, CR-2 to CR-4), §11 (item 8), §12 (questions 6 and 7), §13 (step 8). The ledger itself stays market-agnostic. Review the same day: the market's currency list controls new accounts only (BR-1.4, BR-2.3); `BANK:INTERCELL` in the code convention; a market directory and the sign-up rule for the home market (A6); compliance runs in each cell; cross-cell rules BR-12.8 to BR-12.11 (undo only on a final "no", never on a timeout; keys derived from the transfer id; minimum data across cells; mirrored positions); AC-12.3 changed, AC-12.6 and AC-12.7 new; NFR-11 and question 7 made clearer. |

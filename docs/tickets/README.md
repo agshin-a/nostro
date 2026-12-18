@@ -41,6 +41,7 @@ Rules:
 - **E4 Safety (FR-3 and the final proof).**
 - **E6 Markets (several countries):** market profile, audit trail, cells, compliance, KYC, reporting, cross-market transfer. Starts after Phase 1. See `docs/discussions/2026-12-13-multi-market-design.md`.
 - **E5 Reversal (FR-4).**
+- **E7 Cards (proposal, not in Jira yet):** card-service, two-phase holds, a Pismo-style processor adapter, an ISO 8583 simulator, PCI DSS. Starts after the FR-8 holds. See `docs/discussions/2026-12-18-cards-and-card-processors.md` (§11: what comes in which phase).
 
 ## Board (updated 2026-11-07)
 

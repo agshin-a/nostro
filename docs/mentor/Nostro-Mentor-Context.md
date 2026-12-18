@@ -1,7 +1,7 @@
 # Nostro — Mentor Context
 
 > **How to use:** at the start of a new session, give Claude this file's path (or paste the "Session starter" below). Claude reads it and the files it links, then continues where you left off.
-> **Last updated:** 2026-10-25
+> **Last updated:** 2026-12-18
 
 ## Session starter (copy-paste this)
 
@@ -65,6 +65,12 @@ Nostro-Learning-Tasks.md, and tell me in 3 lines where I am and what's next.
 
 23. **Small session start** (2026-11-05): when a session starts, do not hand the owner a bunch of things at once. Read everything silently, reply in 3 short lines, then give **one** next step and **one** question. Differences between notes and code: only the one that matters now; the rest waits. I asked for this because the first reply of the session mixed up my brain.
 
+24. **Reveal the hidden mechanics before a code step** (2026-12-18): "It is very normal that I can't know what the Spring engineers have done; your job is to reveal these hidden points to us, so we can bind them to our use case." Before I write a line that uses something from Spring, Jackson or Java (for example `instanceof X name`, `getCause()`, `getPath()`), Claude says in 2–4 short lines who made it (Spring / Jackson / the Java language), what it does for us, and its real name. Then the tiny step. Never hand over such syntax as if it were obvious.
+
+25. **A decision is one tiny story** (2026-12-18): when I must decide, give one short concrete story and one yes/no question, in everyday words. Abstract options and new words ("pots", "notes", "records") made me unable to answer; "should the ledger keep a list of reservations, one line per card payment?" worked at once.
+
+26. **Keep every analysis in the docs** (2026-12-18): a big analysis or plan goes into `docs/discussions/YYYY-MM-DD-topic.md` (knowledge, design, which phase, decisions), with short pointers in the FRD and the plans, so nothing is lost when a session ends. Decisions are marked there with the date and my name.
+
 ## 3. Files
 
 The project folder is `~/nostro`. The Markdown files are in `~/nostro/docs/mentor/`; the PDF is in `~/nostro/docs/reference/`:
@@ -79,6 +85,9 @@ The project folder is `~/nostro`. The Markdown files are in `~/nostro/docs/mento
 | `docs/frd/Ledger-Service-FRD.md` | Functional requirements for `ledger-service` (2026-10-15): what the service must do, diagrams, Phase 1 scope |
 | `Words.md` | My English word list (rule 9): meanings, examples, flashcard lines for spaced repetition |
 | `Nostro-Knowledge-Notes.md` | My questions and the answers we agreed on (rule 13), grouped by topic |
+| `docs/tickets/` | One file per ticket, `NST-N-name.md` = the Jira key (since 2026-12-18; old IDs in each header). Board and rules in `docs/tickets/README.md` |
+| `docs/discussions/` | Dated design discussions with decisions and phase plans: `2026-12-13-multi-market-design.md`, `2026-12-18-cards-and-card-processors.md` |
+| Jira | https://aqsinaxmedli.atlassian.net, space **Nostro**, key **NST** (never the company Jira) |
 
 ## 4. Decisions made so far
 
@@ -132,6 +141,10 @@ The project folder is `~/nostro`. The Markdown files are in `~/nostro/docs/mento
 | 2026-12-15 | **API contract: OpenAPI generated from code** (springdoc, Swagger UI), ticket NST-36 (Ramin). Chosen over Javadoc only; the shared error library (NST-38) stays parked |
 | 2026-12-17 | **Size and speed (FRD v2.2 §9.2):** planning numbers (one market, year 3: 1M customers, >1 billion postings a year, 200 entries/s peak), one planned index per query, NFR-13 to NFR-16, hot accounts measured before any split, replica for FR-9, idempotency keys kept 35 days, partitions later. Taught as **incident drills** with postmortems: drill 1 FK trap (NST-20, Ramin), drill 2 salary-day outage (NST-19, Agshin), drill 3 hot fee account (NST-16, Ramin), drill 4 night job (FR-9, Agshin). Lab = NST-37 (Agshin) |
 | 2026-12-18 | **Jira for tickets:** site `aqsinaxmedli.atlassian.net` only, never mixed with the company Jira. **One space `Nostro`, one key `NST`** for all tickets (not `NOS`, which would clash with old `NOS-001` files). Import in order: LED-001..037 → NST-1..37, NOS-001..009 → NST-38..46; old ID in the title and as a label; components `ledger-service`, `platform`. GitHub for Jira links branches named `NST-<n>-...`. The `.md` tickets stay until the owner decides |
+| 2026-12-18 | **Ticket IDs = Jira keys everywhere:** local files renamed to `NST-N-name.md` (LED-001..037 → NST-1..37, NOS-001..009 → NST-38..46; `Old ID` kept in each header and as a Jira label); branch names, commits and PR titles use the exact key without zeros (`NST-23`, never `NST-023`). Jira titles no longer end with `(LED-0xx)`. Old Git branches keep their old names |
+| 2026-12-18 | **Jira ticket format:** request table `Field \| Required / Optional \| Type \| Rule` + request body; response table `Field \| Required / Optional \| Type \| Value` (+ `Stored in` column) + response body; under each Errors table the error JSON; multi-line JSON only; ACs as real checkboxes in plain words with real accounts, amounts and answers (never "example 2" or "the table above"). Written as ADF (Markdown through the connector loses the checkboxes) |
+| 2026-12-18 | **Notifications:** Telegram group "Nostro Jira" (Agshin, Ramin, @nostro_jira_bot), chat id `-5040574638`; 6 Jira Automation rules: comment, status change, PR opened, PR merged, assignee change, description change (edit only). Bulk edits by Claude pause the description rule first, then turn it back on |
+| 2026-12-18 | **Cards plan proposed (not decided):** Nostro is the issuer and buys card processing (ADR-009); the ledger stays the only master of money. Proposal: two-phase holds (FR-8), a narrow overdraft exception for money the bank cannot refuse (BR-2.9), `card-service` per cell, a `card-processor-simulator` in its own PCI zone (JSON face first, ISO 8583 with jPOS later), epic E7 in stages C1–C7. **Decided the same day:** D1 = pots + a list of reservations (one hold record per card payment); D2 = in "can't say no" cases the balance may go below 0 and the card is blocked until topped up. **Written into FRD v2.3:** FR-8 rewritten (BR-8.1–8.12, AC-8.1–8.12; BR-8.9 the only exception to BR-2.9), plus BR-6.6, BR-10.5, glossary, §3, §4.3. Open: D3–D6. Full knowledge and phase plan: `docs/discussions/2026-12-18-cards-and-card-processors.md` |
 | _open_ | D02: my 3-sentence justification of Maven over Gradle is still owed |
 
 ## 5. Commands I use
@@ -178,6 +191,20 @@ The project folder is `~/nostro`. The Markdown files are in `~/nostro/docs/mento
 ---
 
 ## 8. Where we stopped (update at the end of each session)
+
+**Session of 2026-12-18 (NST-23 done and pushed; NST IDs everywhere; Jira polished; Telegram group; cards plan, FR-8 decided)**
+
+- **NST-23 code done:** `WRONG_TYPE` added. `handleBrokenJson`: `if (ex.getCause() instanceof MismatchedInputException mismatch)` → `WRONG_TYPE`, target `body:` + the field names from `mismatch.getPath()` joined with `.`; otherwise `UNREADABLE`, target `body`; both `NOS1001`. Proven by hand in Bruno: AC-23.1a, 1b, 1c, 23.2 (body only; the owner skipped the `Allow` header check), 23.3, 23.4, 23.6 (AC-23.5 earlier). `./mvnw test`: 42 tests, 0 failures.
+- **Git:** one commit `5e0fd4c` "NST-023: add & refactor global exception handler" (code and docs together, also `docs/.obsidian/workspace.json`), pushed as branch **`NST-023`**. Jira's key is `NST-23`, so the branch won't link: the PR title must say `NST-23`. The PR description was written from the template (copied to the clipboard); whether the PR is open was not checked.
+- **Committed and pushed by the owner:** `9ae227a` "NST-23: rename ticket files and IDs to Jira keys" (46 ticket files renamed to `NST-N-name.md`, NST IDs across the docs). **NOT committed yet, on branch `NST-023`:** the cards discussion doc, FRD v2.3 (FR-8 rewritten), the pointers (blueprint, Tech-Stack, tickets README E7) and today's mentor and knowledge-note updates. Suggested commit: `NST-23: cards discussion, FRD v2.3 (FR-8), mentor notes`, or a separate docs PR.
+- **Ramin's NST-12 PR (branch `LED012`) is in review.** Advice given: merge his PR first, then rebase `NST-023` onto the new `main`. Expect a conflict in `GlobalExceptionHandler` (imports and the new handlers at the end): keep both sides. Review notes for his PR: `"A value is required"` misses the final dot; `TOO_LONG` must use the fixed text from `ValidationMessages.properties` with `100`, not Spring's default; his two handlers can use `errorAnswer(...)` after the rebase.
+- **Jira:** request/response tables with Required/Optional/Type in 15 API tickets (NST-9 was the approved sample); 23 + 169 ACs rewritten in plain words; Ramin assigned NST-12, 14, 16, 18, 20, 26, 28, 30, 31, 32, 36 (NST-24 and the E6 tickets stay unassigned); titles without `(LED-0xx)`, "Source file" lines point to `NST-N` files; Telegram group and 6 rules (§4).
+- **Cards plan:** `docs/discussions/2026-12-18-cards-and-card-processors.md`: the knowledge (card payment life, ISO 8583, PCI DSS, processors like Pismo, accounting), the design (`card-service`, `card-processor-simulator`, Pismo-style adapter), the phase plan (L1–L3 in the ledger, C1–C7 in epic E7) and decisions D1–D6. **D1** (a list of holds, one per payment) and **D2** (only "can't say no" card cases may push a balance below 0; the card is then blocked) are decided and written into **FRD v2.3 FR-8** (BR-8.1–8.12, AC-8.1–8.12, BR-6.6, BR-10.5). D3–D6 open. No card or Phase 2 tickets until Phase 1 is done (tickets README rule).
+- **Taught** (in the Knowledge Notes): the path of a request body through Spring and Jackson; Jackson stops at the first problem; `@Valid` never runs on an unreadable body; pattern-matching `instanceof`; `getPath()`, `Reference`, `getPropertyName()`, `getIndex()`; why `Stream.toString()` printed `ReferencePipeline$Head@…`; Maven needs a goal; rebase onto a new `main`; a branch name is the Jira key; the PR template; how card payments work.
+- **Owner feedback:** still often "too complex / did not get you": tiny steps, one concrete story, no new words (rules 24–26). Reveal Spring/Jackson/Java mechanics before each code step. Everything uses the Jira IDs (`NST-N`). Bruno is pinned in the Dock (dark theme: Preferences → Display).
+- **Next time, start here (ONE step):** check the NST-23 PR on GitHub (title `NST-23: …`, Ramin as reviewer), and commit the remaining doc changes. Then the after-feature check question for NST-23: "for broken JSON `{"code": `, is `cause instanceof MismatchedInputException` true or false?" (answer: false; it is a `StreamReadException`).
+- **Suggested, no answer yet:** a one-line note in NST-32 (keep the overdraft check in one place; BR-8.9 comes in Phase 2) and in NST-15 (keep the idempotency handling general; Phase 2 holds reuse it), in the local files and in Jira. Delete the empty Jira automation draft "Untitled flow - 2026-12-18 13:32:57" (the owner must confirm). Re-add the Atlassian connector with the V2 address `https://mcp.atlassian.com/v2/mcp` before 1 March 2027.
+- **Still open:** FRD A9 planning numbers; the currency list (NST-29); `ACCOUNT_NOT_FOUND` vs `NOT_FOUND` (NST-31); NST-20: optional fields left out or `null`; NST-31: which code wins when an entry has both an unknown account and a wrong currency.
 
 **Session of 2026-12-12 to 12-18 (team setup, NST-25 merged, NST-23 in progress, Jira)**
 

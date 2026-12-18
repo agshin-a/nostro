@@ -541,3 +541,29 @@ Rule: **static and immutable is fine** (`static final String DEFAULT_CURRENCY = 
 - **Hot account:** a row that almost every transaction locks becomes a queue. Keep locks short; split only after measuring.
 - **One slow query can take the whole service down:** it holds the database connections, the pool runs empty, and even fast requests fail (cascading failure).
 - Money decisions read the **main** database, never a replica (a replica is a little behind).
+
+## Reading a request body: Spring and Jackson *(2026-12-18, NST-23, interview topic)*
+
+- **The path:** `DispatcherServlet` finds the controller method. For `@RequestBody`, Spring picks an `HttpMessageConverter` by the `Content-Type`; for JSON in Spring 7 (Spring Boot 4) it is `JacksonJsonHttpMessageConverter` (Jackson 3). Jackson works in two stages: **read the text** (is it valid JSON?) and **fill the Java object** (does each value fit its field type?).
+- **Broken JSON** fails the first stage: `UnexpectedEndOfInputException` (family `StreamReadException`). **A wrong type** (`"allowNegative": "yes"`) fails the second stage: `InvalidFormatException` (family `MismatchedInputException`). **No body:** no Jackson error at all, so the cause is `null`.
+- Spring wraps Jackson's exception in `HttpMessageNotReadableException` (the envelope; Jackson's exception is the letter inside). The controller method is never called.
+- **Jackson stops at the first problem.** One request gives one exception, so one `details` item; whichever problem comes first in the text wins.
+- **`@Valid` never runs** when the body can't be read: there is no object to check. That's why these cases answer `NOS1001`, never `NOS1000`.
+- `ex.getCause()` comes from Java itself (`Throwable`). `x instanceof Type name` is Java's pattern matching (Java 16): it checks the type and, if true, gives a ready variable `name` of that type, so no cast is needed. `null instanceof X` is `false`, never a `NullPointerException`.
+- `mismatch.getPath()` returns `List<JacksonException.Reference>`: one step per JSON level, like a folder path. `getPropertyName()` gives the field name. For a list step (`postings[1]`) `getPropertyName()` is `null` and `getIndex()` gives the position: handle that when entries are checked (NST-13).
+- **`Stream.toString()` doesn't print the items.** A stream is a pipeline (an instruction), not a list, so it prints its own class name and address (`ReferencePipeline$Head@3dc18938`). Turn each item into text with `map(...)` and glue them with `collect(Collectors.joining("."))`.
+
+## Tools, Git and Jira *(2026-12-18)*
+
+- `./mvnw` alone fails with "No goals have been specified": Maven needs a goal, for example `./mvnw test`. The app itself runs with `docker compose up --build` in `ledger-service`, and Docker Desktop must be running first.
+- **Jira links a branch, a commit or a PR only by the exact key:** `NST-23`, never `NST-023`. Branch name = the Jira key.
+- **Rebase onto a new `main`:** when another PR merges first, move your branch so it starts after those commits, as if you had started today. Fix the conflicts on your own machine, then push. Your PR then contains their code too.
+- `.github/pull_request_template.md` is the PR template: GitHub pastes it into every new PR description.
+- Bruno shows dark mode via Preferences (`Cmd + ,`) → Display → Theme.
+
+## Cards *(2026-12-18, see the discussion doc)*
+
+- Everything in detail (card payment life, ISO 8583, PCI DSS, processors like Pismo, the accounting, two-phase holds, the phase plan) is in `docs/discussions/2026-12-18-cards-and-card-processors.md`.
+- A card payment has three steps: **authorization** (seconds; the money is held), **clearing** (the final amount, a day or more later), **settlement** (banks pay each other once a day, minus the interchange).
+- A normal card payment is **declined** when the money isn't there (code `51`); nothing is held or booked. Only the rare "can't say no" cases (an offline payment, a tip above the hold, stand-in) may push a balance below 0 (FRD BR-8.9). That is a debt to collect, not an overdraft.
+- The ledger keeps **one record per hold** (FRD FR-8), so it can give back or take exactly one payment's money: the taxi, not "20 of the 60".

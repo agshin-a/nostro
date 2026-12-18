@@ -44,7 +44,7 @@
 |---|---|
 | T21 (skeleton) | `customer`, `accounts`, `ledger`, `payments`, `history`, `shared` |
 | T33 (Kafka) | `notifications` |
-| After T48 (optional) | `cards`, `deposits`, `loans`, `insights`, `search` |
+| After T48 (optional) | `cards`, `deposits`, `loans`, `insights`, `search`. **Cards: newer proposal (2026-12-18)** as its own `card-service`, after the FR-8 holds; see `docs/discussions/2026-12-18-cards-and-card-processors.md` |
 
 **2. Separate applications, all in the one `nostro` repository.**
 
