@@ -3,7 +3,7 @@
 - **Date:** 2026-12-13
 - **Decided by:** Agshin (asked to design for several countries, not only Poland)
 - **Written into:** FRD v2.0 (§1.5, §4.4, Example 7, FR-12, FR-13, NFR-9 to NFR-12)
-- **Tickets:** epic E6 (LED-033 to LED-035, NOS-003 to NOS-009). They start **after Phase 1** (LED-021).
+- **Tickets:** epic E6 (NST-33 to NST-35, NST-40 to NST-46). They start **after Phase 1** (NST-21).
 
 ## The idea in one line
 
@@ -14,11 +14,11 @@ The core (ledger, accounts, payments) knows **no country**. Country rules and da
 | # | Idea | Decision | Where in Nostro |
 |---|---|---|---|
 | 1 | Core plus country modules | **Yes.** The core has no `if` on the country. | FRD §1.5, NFR-10 |
-| 2 | Strategy pattern per country | **Yes**, only in compliance, only where the **logic** differs. A different limit is data, not a class. | NOS-003 |
-| 3 | Rules in configuration | **Yes**, two levels: static in YAML (currencies), dated rows in a table (limits). A change is audited. | LED-033, NOS-004 |
-| 4 | Separate KYC, compliance, reporting services | **Yes, later, one by one.** KYC through a vendor adapter with a stub. | NOS-003, NOS-005, NOS-008 |
-| 5 | Data residency | **Yes.** One cell (services plus own database) per market. | FR-12, NOS-006, NOS-007 |
-| 6 | Audit log | **Yes**, for every service, append-only with a hash chain. | FR-13, LED-034 |
+| 2 | Strategy pattern per country | **Yes**, only in compliance, only where the **logic** differs. A different limit is data, not a class. | NST-40 |
+| 3 | Rules in configuration | **Yes**, two levels: static in YAML (currencies), dated rows in a table (limits). A change is audited. | NST-33, NST-41 |
+| 4 | Separate KYC, compliance, reporting services | **Yes, later, one by one.** KYC through a vendor adapter with a stub. | NST-40, NST-42, NST-45 |
+| 5 | Data residency | **Yes.** One cell (services plus own database) per market. | FR-12, NST-43, NST-44 |
+| 6 | Audit log | **Yes**, for every service, append-only with a hash chain. | FR-13, NST-34 |
 
 ## Options we looked at and did not choose
 
@@ -40,7 +40,7 @@ The two inter-cell positions are settled later (CR-4). Different currencies need
 ## What stays unchanged in Phase 1
 
 - Phase 1 runs **one cell**. No gateway, no second database.
-- `ledger-service` code gets only one change before E6: the currency list from configuration (LED-029).
+- `ledger-service` code gets only one change before E6: the currency list from configuration (NST-29).
 
 ## Traps we noted
 

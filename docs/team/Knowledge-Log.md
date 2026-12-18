@@ -13,7 +13,7 @@ What Agshin and Ramin learned that is worth keeping. Read it before a hard ticke
 ## The format
 
 ```
-### LED-NNN · short topic · Name · date
+### NST-N · short topic · Name · date
 **Fact:** one sentence.
 **Why it matters:** one sentence (what goes wrong without it).
 **Where:** class or file.
@@ -24,19 +24,19 @@ What Agshin and Ramin learned that is worth keeping. Read it before a hard ticke
 
 ## Entries
 
-### LED-011 · Cache-Control for money · Agshin · 2026-12-08
+### NST-11 · Cache-Control for money · Agshin · 2026-12-08
 **Fact:** `GET /accounts/{code}` answers with `Cache-Control: no-store`.
 **Why it matters:** a proxy or browser must not keep an old balance. An old balance is a wrong balance.
 **Where:** `LedgerAccountController`, `CacheControl.noStore()`.
 **Interview question:** "Which HTTP header would you set on a response that shows a balance, and why?"
 
-### LED-010 · A failed statement kills the transaction · Agshin · 2026-12-07
+### NST-10 · A failed statement kills the transaction · Agshin · 2026-12-07
 **Fact:** in PostgreSQL, after one failed statement (for example a duplicate key) the whole transaction is aborted.
 **Why it matters:** "insert, catch `DuplicateKeyException`, then read" works without `@Transactional`, but breaks inside it. Use `ON CONFLICT` then.
 **Where:** `AccountService.save`.
 **Interview question:** "Why can you not catch a unique violation and carry on in the same transaction?"
 
-### LED-010 · Test what the service sent, not what the stub answered · Agshin · 2026-12-07
+### NST-10 · Test what the service sent, not what the stub answered · Agshin · 2026-12-07
 **Fact:** use `ArgumentCaptor` to check the object the service passed to the repository. Do not only check the value the stub returned.
 **Why it matters:** a test that only checks the stub's answer passes even when the service is wrong (a weak test).
 **Where:** `AccountServiceTest`.

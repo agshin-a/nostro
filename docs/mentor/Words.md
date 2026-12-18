@@ -135,7 +135,7 @@ timestamp::a stored record of the exact moment something happened
 
 **handler** (noun) — a method or class that deals with one situation when it happens
 - *Example:* "The error handler turns a broken JSON body into our standard error."
-- *Seen in:* LED-006, `@ExceptionHandler`, `@RestControllerAdvice`
+- *Seen in:* NST-6, `@ExceptionHandler`, `@RestControllerAdvice`
 - *Translation:*
 - *Deutsch:* **der Handler / die Behandlung** — „Der Handler fängt die Exception ab und baut die Fehlerantwort.“ (The handler catches the exception and builds the error answer.)
 

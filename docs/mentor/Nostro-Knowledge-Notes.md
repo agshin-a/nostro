@@ -364,7 +364,7 @@ Normalization means: one fact lives in one place, and tables point to each other
 
 ### Denormalization, replica, sharding *(2026-11-02, to experience later)*
 
-Owner wants to live each one with a real case. Denormalization: LED-011 (stored balance column or sum of postings; FR-9 catches disagreement). Replica: the Postgres stage later (CloudNativePG). Sharding: probably theory only; the closest real case is the busy account `BANK:FEES`.
+Owner wants to live each one with a real case. Denormalization: NST-11 (stored balance column or sum of postings; FR-9 catches disagreement). Replica: the Postgres stage later (CloudNativePG). Sharding: probably theory only; the closest real case is the busy account `BANK:FEES`.
 
 ## Spring MVC: errors and the request path *(2026-11-05)*
 
@@ -390,7 +390,7 @@ Owner wants to live each one with a real case. Denormalization: LED-011 (stored 
 - **`@SpringBootApplication` scans only its own package and below.** A `@RestControllerAdvice` outside `com.nostro.ledger` is silently ignored.
 - **Record vs class:** a record is for data made once and only read (immutable, JSON works, `equals` by content). A class is for objects that change. A record's compact constructor can protect a field (for example `details` never `null`).
 - **Field names in JSON come from the Java names:** `timeStamp` becomes `"timeStamp"`, not `"timestamp"`.
-- **Packages:** the error classes live in `com.nostro.ledger.error`. The common classes must not import ledger classes, so they can move to a shared library later (NOS-001).
+- **Packages:** the error classes live in `com.nostro.ledger.error`. The common classes must not import ledger classes, so they can move to a shared library later (NST-38).
 
 ## Testing *(2026-11-09)*
 
@@ -468,7 +468,7 @@ Rule: **static and immutable is fine** (`static final String DEFAULT_CURRENCY = 
 - "Lombok works at compile time; Spring and validation work at run time with reflection."
 - "Cost of reflection: slower start-up, and native images (GraalVM) need extra hints."
 
-## `Optional` *(2026-11-22, learn its methods step by step in LED-010)*
+## `Optional` *(2026-11-22, learn its methods step by step in NST-10)*
 
 **Why we use it.** `findByCode(String code)` returns `Optional<Account>`, not `Account`. A search can find nothing. With a plain `Account` the "nothing" is `null`, and the caller can forget the check and get a `NullPointerException` later. `Optional` puts "maybe nothing" into the type, so the compiler and the reader both see it.
 
@@ -483,7 +483,7 @@ Rule: **static and immutable is fine** (`static final String DEFAULT_CURRENCY = 
 
 **Hidden points (interview):** `Optional` is for return types only, not for fields, not for method parameters. Never return `null` from a method whose type is `Optional`. Never call `get()` without a check.
 
-## Checked and unchecked exceptions, `throws` *(2026-11-22, LED-010)*
+## Checked and unchecked exceptions, `throws` *(2026-11-22, NST-10)*
 
 **The tree.** `Throwable` has two branches: `Error` (the JVM is broken: `OutOfMemoryError`; never catch) and `Exception`. Under `Exception`: **checked** = `Exception` and its children except `RuntimeException`; **unchecked** = `RuntimeException` and its children.
 
@@ -502,7 +502,7 @@ Rule: **static and immutable is fine** (`static final String DEFAULT_CURRENCY = 
 - Do not catch `Exception` or `Throwable` broadly; catch the one you expect.
 - Do not use exceptions for normal flow when a simple `if` or an `Optional` does the job. Our duplicate-key catch is allowed because the database is the only safe judge of "first".
 
-## Testing validators *(2026-12-14, LED-025)*
+## Testing validators *(2026-12-14, NST-25)*
 
 - **Simple validator** (`CurrencyValidator`): call `isValid(value, null)` directly. No Spring, no mock.
 - **Validator that needs `initialize` and a context** (`ValidEnumValidator`): run the real Bean Validation `Validator` on a tiny record that carries the annotation: `Validation.buildDefaultValidatorFactory().getValidator().validate(obj)`. It returns a `Set<ConstraintViolation>`: **empty = valid**. Picture: annotations are sticky notes; the `Validator` is the one who reads them and runs each check. In the app, `@Valid` asks Spring to do the same.
@@ -511,7 +511,7 @@ Rule: **static and immutable is fine** (`static final String DEFAULT_CURRENCY = 
 - **One row, one reason:** test `SAVINGS` (unknown) and `asset` (lower case) separately, not `Savings` (both at once).
 - **Weak test trap:** build the object from the parameter and validate **that** object, not a fixed value.
 
-## Exception handlers *(2026-12-15, LED-023, interview topic)*
+## Exception handlers *(2026-12-15, NST-23, interview topic)*
 
 - `@ControllerAdvice` on a class = "help all controllers". `@ExceptionHandler(X.class)` on a method = "I build the answer when X flies out".
 - Some exceptions come from **Spring itself**, before the controller: broken JSON (`HttpMessageNotReadableException`), wrong method (`HttpRequestMethodNotSupportedException`), not JSON (`HttpMediaTypeNotSupportedException`), unknown URL (`NoResourceFoundException`). Spring still looks for a handler first.
