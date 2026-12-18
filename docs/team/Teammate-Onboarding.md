@@ -16,6 +16,7 @@ Then ask me one question: do I want to learn (mentor mode) or to build fast?
 - A neobank backend, built to learn. First service: `ledger-service` (the bank's book of accounts and money movements).
 - Stack: Java 25, Spring Boot 4.1.1, Maven (`./mvnw`), PostgreSQL with Flyway, Docker Compose, JUnit 5, Mockito, AssertJ. The full list is in `Nostro-Tech-Stack.md`.
 - Done: create account (`POST /api/v1/accounts`: `201`, `200` retry, `409` conflict) and get account (`GET /api/v1/accounts/{code}`). Next: post an entry (FR-2), the heart of the ledger.
+- Nostro is designed for **several markets** (countries). The ledger knows no country. Read FRD §1.5 and `docs/discussions/2026-12-13-multi-market-design.md`. These parts (epic E6) start after Phase 1.
 - The FRD (`docs/frd/Ledger-Service-FRD.md`) is the business truth. If a ticket and the FRD disagree, the FRD wins.
 
 ## Read order
@@ -68,6 +69,7 @@ LED-025 (unit tests), LED-013 (after Ramin merges LED-012), LED-007, LED-023, LE
 - Ask once, then remember the answer in Ramin's own notes file.
 
 ## Team rules (apply to both of you)
+- **Review and learning:** read `docs/team/Review-Guide.md`. After each ticket, add 1 to 3 facts to `docs/team/Knowledge-Log.md`, and read it before a hard ticket.
 - **Ticket first.** Change the FRD or the ticket (in its own small PR) before the code. New idea or bug during work: new ticket number, do not hide it inside the current one.
 - **One ticket, one branch, one PR.** Start from an up-to-date `main`. Commit message: `LED-NNN: what changed` (never only the number). Run `./mvnw test` green before a push (it also formats). Never push to `main`. The other person reviews the PR.
 - **Hot files** change in almost every ticket and cause conflicts: `GlobalExceptionHandler`, `ValidationMessages.properties`, `ErrorCode`, `docs/tickets/README.md`. Keep PRs small and `git rebase main` before you open one. Do not change the handler at the same time as the other person.

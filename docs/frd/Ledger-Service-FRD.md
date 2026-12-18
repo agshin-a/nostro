@@ -5,9 +5,9 @@
 | **Service**  | `ledger-service`                                                    |
 | **Owner**    | Agshin                                                              |
 | **Author**   | Claude (architect)                                                  |
-| **Version**  | 1.9, 2026-11-22 (history in §14)                                    |
+| **Version**  | 2.0, 2026-12-13 (history in §14)                                    |
 | **Status**   | Phase 1 ready for design                                            |
-| **Based on** | Blueprint §5.3, §5.4, §6 (ledger) and T01 (double-entry accounting) |
+| **Based on** | Blueprint §5.3, §5.4, §6 (ledger), §13 (regulation) and T01 (double-entry accounting) |
 
 > [!info] This document says **WHAT** the service must do and **WHY**, not **HOW** to code it.
 > Classes, tables and code are the developer's design. If a sentence here sounds like a design decision, it's a business rule that any design must respect.
@@ -26,6 +26,7 @@
     - [[#1.2 Business goals|1.2 Business goals]]
     - [[#1.3 What goes wrong in banks without these rules|1.3 What goes wrong in banks without these rules]]
     - [[#1.4 The golden rule|1.4 The golden rule]]
+    - [[#1.5 Markets one bank, several countries|1.5 Markets: one bank, several countries]]
 - [[#2. Banking basics you need (explained from zero)|2. Banking basics you need (explained from zero)]]
     - [[#2.1 Customer money is the bank's debt|2.1 Customer money is the bank's debt]]
     - [[#2.2 The five account types|2.2 The five account types]]
@@ -44,6 +45,7 @@
     - [[#4.1 Where the ledger sits (context)|4.1 Where the ledger sits (context)]]
     - [[#4.2 What happens when an entry is posted (FR-2)|4.2 What happens when an entry is posted (FR-2)]]
     - [[#4.3 The life of held money (FR-8, Phase 2)|4.3 The life of held money (FR-8, Phase 2)]]
+    - [[#4.4 Markets and cells (Phase 3)|4.4 Markets and cells (Phase 3)]]
 - [[#5. Business scenarios|5. Business scenarios]]
     - [[#5.1 Chart of accounts used in the scenarios|5.1 Chart of accounts used in the scenarios]]
     - [[#Example 1 customer A deposits 100.00 PLN|Example 1: customer A deposits 100.00 PLN]]
@@ -53,6 +55,7 @@
     - [[#Example 4 a retry after a lost answer (what-if)|Example 4: a retry after a lost answer (what-if)]]
     - [[#Example 5 two payments at the same second (what-if)|Example 5: two payments at the same second (what-if)]]
     - [[#Example 6 a wrong deposit is reversed|Example 6: a wrong deposit is reversed]]
+    - [[#Example 7 a transfer between two markets (what-if, Phase 3)|Example 7: a transfer between two markets (what-if, Phase 3)]]
 - [[#6. Functional requirements|6. Functional requirements]]
     - [[#FR-1. Create a ledger account · Phase 1|FR-1. Create a ledger account · Phase 1]]
     - [[#FR-2. Post a journal entry · Phase 1 · ⭐ the heart of the service|FR-2. Post a journal entry · Phase 1 · ⭐ the heart of the service]]
@@ -65,6 +68,8 @@
     - [[#FR-9. Nightly self-check · Phase 2|FR-9. Nightly self-check · Phase 2]]
     - [[#FR-10. Publish events · Phase 2 (needs Kafka, T33)|FR-10. Publish events · Phase 2 (needs Kafka, T33)]]
     - [[#FR-11. Reconciliation with the sponsor bank · Phase 3|FR-11. Reconciliation with the sponsor bank · Phase 3]]
+    - [[#FR-12. One ledger per market (cells) · Phase 3|FR-12. One ledger per market (cells) · Phase 3]]
+    - [[#FR-13. Audit trail · Phase 2|FR-13. Audit trail · Phase 2]]
 - [[#7. Requirements at a glance|7. Requirements at a glance]]
 - [[#8. API (contract level)|8. API (contract level)]]
     - [[#8.1 Operations|8.1 Operations]]
@@ -114,7 +119,7 @@
 | **Must / must not** | Not optional. Breaking it is a defect. |
 | **Phase 1 / 2 / 3** | When it's built. Phase 1 = the first working version (MVP). |
 | `CODE` | A value exactly as the system uses it (account code, error code, business type). Error codes look like `LDG2001`; the name behind each number is in §8.3. |
-| Amounts | In examples, PLN. Inside the system, amounts are whole numbers in **grosze** (1 PLN = 100 grosze), so `3000` = 30.00 PLN. See §2.8. |
+| Amounts | In examples, PLN. Inside the system, amounts are whole numbers in **grosze** (1 PLN = 100 grosze), so `3000` = 30.00 PLN. See §2.8. Examples between two markets (Example 7) use EUR. |
 
 | Box | Meaning |
 |---|---|
@@ -134,6 +139,8 @@ In Nostro, `ledger-service` is that book. It's the **single source of truth for 
 
 The ledger knows only three things: **accounts** (the pots), **entries** (the movements) and **balances** (how much is in each pot). It doesn't know customer names, IBANs, cards or SEPA. Other services know those, and they tell the ledger only "move this much money from this pot to that pot, for this reason".
 
+Nostro is built to work in **several countries** (§1.5). The ledger is the same in every one of them. It does not know which country it serves, and no country rule is written into it.
+
 > [!tip] 💡 In plain words
 > Imagine a very strict accountant with a notebook. Anyone in the bank may ask: *"move 30 zł from Agshin's pot to Leyla's pot, it's transfer #777"*. The accountant checks the request, writes it down in pen, and updates both pots. The accountant never forgets, never erases, and never writes the same request down twice.
 
@@ -146,6 +153,8 @@ The ledger knows only three things: **accounts** (the pots), **entries** (the mo
 | G3 | **No double payments** | When a network problem makes a caller send the same request twice, money moves once. |
 | G4 | **One truth for everyone** | Every service that needs a balance asks the ledger. No service keeps its own copy. |
 | G5 | **Money is never created or lost** | Every movement takes money from somewhere and puts the same amount somewhere else. The books always add up. |
+| G6 | **One bank, many markets** | The same ledger code and the same rules serve every country. Opening a new market means new configuration and a new cell, not a rewrite (§1.5). |
+| G7 | **Data stays in its market** | The ledger data of a market lives in that market's own database, so a regulator's residency rule can be met (FR-12). |
 
 ### 1.3 What goes wrong in banks without these rules
 
@@ -159,6 +168,8 @@ These are real kinds of incidents. The requirements in §6 exist to prevent each
 | The app shows one balance and the statement adds up to another | The customer stops trusting the bank | One stored balance, checked against the history (FR-5, FR-9) |
 | Money was taken from one account but never arrived in the other | Money "disappeared" | All-or-nothing saving (FR-2) |
 | Amounts like 0.1 + 0.2 become 0.30000000000000004 | Off-by-a-grosz balances that never reconcile | Whole-number amounts (§2.8, NFR-2) |
+| A country rule is copied into the core code with an `if` | Every new country means changing money code, and a fix for one country breaks another | One code for all markets; rules are data or one strategy per market (§1.5, NFR-10) |
+| A customer's data is stored in a country where the law forbids it | A fine, and a stop order from the regulator | One cell and one database per market (FR-12, NFR-9) |
 
 ### 1.4 The golden rule
 
@@ -185,6 +196,36 @@ Even a deposit from outside is a movement: from the bank's account at its partne
 > - **Extra work forever:** retries, repair jobs and reconciliation between the two copies, just to fix a problem that didn't need to exist.
 >
 > **So:** the ledger is the only place the balance lives (G4). `account-service` **asks** the ledger every time it needs the number. If that's ever too slow, the fix is a short-lived cache with a clear "as of" time, never a second source of truth.
+
+### 1.5 Markets: one bank, several countries
+
+Nostro is designed to work in more than one country. A **market** is one country or region where Nostro has customers, for example `PL` or `DE`. Each market has its own law, its own regulator, its own limits, its own supported currencies and its own rule about **where data may be stored**.
+
+**Who does what**
+
+| Part | Job | Knows the market? |
+|---|---|---|
+| `ledger-service` | Money: accounts, entries, balances | **No.** The same code and the same rules in every market. |
+| `customer-service`, `account-service` | Customers and bank accounts | Yes. The customer's **home market** is set at sign-up. |
+| `payment-service` | The payment flow | Yes. It asks compliance before it posts to the ledger. |
+| `compliance-service` (later) | Market rules: limits, KYC levels, extra checks. One per cell, because it reads customer data. | Yes, from its market profile. This is **the one place** where country logic lives. |
+| `kyc-service` (later) | Identity checks through a vendor | Yes. |
+| `reporting-service` (later) | Reports for each regulator, built from events | Yes. One adapter per regulator. |
+| Gateway and market directory (later) | The directory knows only *customer id → home market* (no name, no address). The gateway uses it to send each request to the right cell. | Yes. It reads the directory. The client never chooses the market in a request. |
+
+**Three design rules**
+
+1. **The core knows no country.** There is no `if (market == "DE")` in the ledger or in any core code. A difference between markets is either **data** (a limit, a currency list, a retention time) or **one strategy class per market** in the compliance side, when the logic itself differs.
+2. **One cell per market.** A **cell** is a full copy of the services with its own database and its own event topics. The code is the same. Only the market profile (configuration) differs. The data of a market stays in its cell (FR-12, NFR-9).
+3. **No transaction across cells.** A transfer between two markets is two normal entries, one in each cell, linked by the business reference (FR-12, Example 7).
+
+> [!tip] 💡 In plain words
+> Think of a bank with a branch in each country. The accounting rules are the same in every branch. Each branch has its own safe, and a local compliance officer who knows the local law. The head office never carries the money in one bag from one safe to another. Each side writes its own entry.
+
+> [!warning] ⚠️ Trap: market is not currency
+> One market can support several currencies, and one currency (EUR) is used in many markets. The list of currencies is a property of the **market profile** (BR-1.4), not of the country name.
+
+**When:** Phase 1 runs **one cell** only, on your computer. The market-aware parts come after Phase 1 (epic E6). The reasons and the options we rejected are in `docs/discussions/2026-12-13-multi-market-design.md`.
 
 ---
 
@@ -367,6 +408,7 @@ Computers store decimal fractions like 0.1 inexactly when they use floating poin
 - **Inside** the ledger, every amount is a whole number of the currency's **minor unit**: 12.34 PLN = `1234` grosze.
 - **On the API**, amounts travel as a **string** with the exact number of decimals: `"12.34"`, never the JSON number `12.34`.
 - Each currency has its own number of decimals (ISO 4217): PLN and EUR have 2, JPY has 0, BHD has 3. `"12.345"` PLN is invalid.
+- A market supports only a **short list** of currencies (BR-1.4). Some ISO codes are not money for a bank account (for example `XXX`, `XAU`) and some have no decimals defined. They are refused.
 
 ### 2.9 Idempotency: the same request twice must move money once
 
@@ -403,16 +445,23 @@ A saved entry is **never changed or deleted**. A mistake is corrected by adding 
 | **Business reference** | The ID of the business event in the calling service, to find it later | transfer ID `TRF-2026-000777` |
 | **Business type** | What kind of event the entry is | `TRANSFER_INTERNAL` |
 | **camt.053** | The standard daily bank-statement file a partner bank sends (Phase 3) | — |
+| **Cell** | A full copy of Nostro's services with its own database, for one market (§1.5, FR-12) | cell `PL`, cell `DE` |
 | **Chart of accounts** | The list of all ledger accounts and their types | §5.1 |
 | **Commit / rollback** | Make all changes of a database transaction final / throw them all away | — |
 | **Credit (C)** | The right-hand side of a posting (§2.4) | — |
 | **Cursor pagination** | Loading a long list in pages by saying "give me the items after *this one*", so new items don't shift pages | FR-6 |
+| **Data residency** | The rule that a market's data must be stored inside a given country or region | EU data in the EU |
 | **Debit (D)** | The left-hand side of a posting (§2.4) | — |
 | **Effective date** | The business day an entry counts for | 2026-10-19 |
+| **Hash chain** | Each audit record holds the hash of the one before it, so a changed record breaks the chain and shows (FR-13) | — |
 | **Hold** | Money blocked for a pending payment: not spendable, not gone yet (Phase 2) | hotel deposit on a card |
+| **Home market** | The market of the customer's contract. It decides the rules and the cell. It is set at sign-up, never sent by the client. | `PL` |
 | **Idempotency key** | The caller's ticket number that stops double processing (§2.9) | `pay-777` |
+| **Inter-cell account** | A bank account in one cell that records the position against another market | `BANK:INTERCELL:FR:EUR` |
 | **Journal entry** | One business event in the ledger, with 2+ postings (§2.6) | "A pays B 30 PLN" |
 | **Ledger account** | One pot of money in the ledger (§2.7) | `BANK:INCOME:FEES:PLN` |
+| **Market** | One country or region where Nostro has customers, with its own law and rules (§1.5) | `PL`, `DE` |
+| **Market profile** | The configuration of one cell: market code, supported currencies, retention time (FR-12) | `application-pl.yml` |
 | **Minor units** | The amount in the currency's smallest unit (§2.8) | 12.34 PLN = `1234` |
 | **Normal side** | The side that makes an account bigger (§2.4) | credit, for liabilities |
 | **Outbox** | A way to save "an event to publish" in the same transaction as the data (Phase 2) | FR-10 |
@@ -420,6 +469,7 @@ A saved entry is **never changed or deleted**. A mistake is corrected by adding 
 | **Posting** | One line of an entry: account, side, amount (§2.6) | "D `CUST:123:AVAILABLE` 3000" |
 | **Standard error** | The one JSON error shape used by every Nostro service: `traceId`, `timestamp` and an `error` object | §8.3 |
 | **Reconciliation** | Comparing our books with the partner bank's statement, line by line (Phase 3) | FR-11 |
+| **Retention** | How long a record must be kept. It differs by market. | 5 years (AML) |
 | **Reversal** | A new entry that cancels an older one by swapping D and C (§2.11) | FR-4 |
 | **Running balance** | The balance right after a given posting, shown on a statement | "balance after: 69.00" |
 | **Settlement account** | Nostro's own money at the sponsor bank; real money enters and leaves through it | `BANK:SETTLEMENT:PLN` |
@@ -437,6 +487,8 @@ A saved entry is **never changed or deleted**. A mistake is corrected by adding 
 | `payment-service` | Posts entries for deposits, transfers and fees; reverses wrong entries; later holds and releases money | 1 (holds: 2) |
 | Back-office staff (through a back-office app) | Look up entries; post manual corrections with a second person's approval | Later |
 | The ledger's own nightly job | Checks that the books add up (FR-9) | 2 |
+| Compliance, KYC and reporting services | They do **not** call the ledger. `payment-service` asks compliance first. Reporting reads the ledger's events (FR-10). | 3 |
+| The gateway | Sends each request to the right market cell (§1.5). It never reads ledger data. | 3 |
 
 **Nobody else writes to the ledger's database.** Every other service uses the ledger's API only. The ledger never calls other services; it only answers.
 
@@ -539,6 +591,48 @@ stateDiagram-v2
 
 Each arrow is one normal journal entry. The ledger needs no special "hold" feature. Details in FR-8.
 
+### 4.4 Markets and cells (Phase 3)
+
+```mermaid
+flowchart LR
+    client([App])
+    gw[Gateway<br/>finds the home market]
+    kyc([KYC vendor])
+
+    subgraph cellPL [Cell PL]
+        payPL[payment-service]
+        compPL[compliance-service<br/>rules of PL]
+        ledPL[[ledger-service]]
+        dbPL[(ledger DB PL)]
+        payPL --> compPL
+        payPL --> ledPL --> dbPL
+    end
+
+    subgraph cellDE [Cell DE]
+        payDE[payment-service]
+        compDE[compliance-service<br/>rules of DE]
+        ledDE[[ledger-service]]
+        dbDE[(ledger DB DE)]
+        payDE --> compDE
+        payDE --> ledDE --> dbDE
+    end
+
+    client --> gw
+    gw --> payPL
+    gw --> payDE
+    payPL -. "cross-market transfer:<br/>two entries, never one transaction" .-> payDE
+    compPL -.-> kyc
+    compDE -.-> kyc
+    ledPL -. "events" .-> repPL[reporting PL<br/>regulator PL]
+    ledDE -. "events" .-> repDE[reporting DE<br/>regulator DE]
+```
+
+> [!tip] 💡 In plain words
+> - The **gateway** looks at the customer's home market and sends the request to that market's cell.
+> - Each cell has **its own ledger and its own database**. A cell never opens the database of another cell.
+> - **Country rules live in `compliance-service`**, one per cell. The ledger does not know them.
+> - A transfer between two markets is **two entries**, one in each ledger. The caller makes sure that both happen, or that the first is reversed (FR-12).
+
 ---
 
 ## 5. Business scenarios
@@ -557,6 +651,8 @@ All in PLN.
 | `BANK:INCOME:FEES:PLN` | `INCOME` | Credit | No | Fees Nostro earned |
 
 All four start at 0 (FR-1).
+
+Example 7 adds the inter-cell accounts `BANK:INTERCELL:{MARKET}:{CURRENCY}` (type `ASSET`, allow negative = yes). They are described there.
 
 ### Example 1: customer A deposits 100.00 PLN
 
@@ -621,6 +717,30 @@ Start: A has 69.00, B has 30.00. Two requests arrive at the same moment, with di
 
 See the story in FR-4: a 50.00 deposit to the wrong customer, corrected by a reversal. The balance returns to its old value, and both entries stay visible.
 
+### Example 7: a transfer between two markets (what-if, Phase 3)
+
+Customer A is in the market `DE`. Customer B is in the market `FR`. Both accounts are in EUR, so no currency exchange is needed (CR-2). A sends 100.00 EUR to B.
+
+Each cell writes **its own** entry. The two entries have the same business reference and different idempotency keys.
+
+**Cell DE:**
+
+| Account | D | C |
+|---|---|---|
+| `CUST:A:AVAILABLE` | 10000 | |
+| `BANK:INTERCELL:FR:EUR` | | 10000 |
+
+**Cell FR:**
+
+| Account | D | C |
+|---|---|---|
+| `BANK:INTERCELL:DE:EUR` | 10000 | |
+| `CUST:B:AVAILABLE` | | 10000 |
+
+Each entry is balanced alone ✅. The inter-cell account is an `ASSET` with allow negative = yes. In cell DE it goes to **−100.00**: "we owe the market FR". In cell FR it goes to **+100.00**: "the market DE owes us". The two positions are settled later by a real payment between the two (CR-4).
+
+If cell FR **refuses** the entry (for example B's account does not exist), the caller undoes the DE entry with a reversal (FR-4). If cell FR only times out, the caller does **not** undo anything: it sends the same request again with the same key until it gets a final answer (BR-12.8). Undoing after a timeout could give B the money while A gets it back, and money would be created. There is never one database transaction over two cells.
+
 ---
 
 ## 6. Functional requirements
@@ -640,7 +760,7 @@ Each FR follows the same pattern: **why** the business needs it → **in plain w
 |---|---|---|---|
 | code | Yes | Unique name tag (see convention below) | `CUST:123:AVAILABLE` |
 | type | Yes | One of the 5 types (§2.2) | `LIABILITY` |
-| currency | Yes | ISO 4217 code | `PLN` |
+| currency | Yes | ISO 4217 code, from the list this market supports (BR-1.4) | `PLN` |
 | allow negative | No (default **no**) | May the balance go below 0? | `false` |
 
 **Account code convention**
@@ -650,13 +770,14 @@ Each FR follows the same pattern: **why** the business needs it → **in plain w
 | `CUST:{bankAccountId}:AVAILABLE` | A customer's spendable money | `CUST:123:AVAILABLE` |
 | `CUST:{bankAccountId}:HELD` | A customer's blocked money (Phase 2) | `CUST:123:HELD` |
 | `BANK:{PURPOSE}:{CURRENCY}` | Nostro's own accounts | `BANK:INCOME:FEES:PLN` |
+| `BANK:INTERCELL:{MARKET}:{CURRENCY}` | The position against another market's cell (FR-12, Phase 3) | `BANK:INTERCELL:FR:EUR` |
 
 **Business rules**
 
 - **BR-1.1** The code is unique across the whole ledger. It may contain only capital letters, digits, `:`, `_` and `-`, up to 100 characters.
 - **BR-1.2** The **normal side** is derived from the type (§2.4). The caller doesn't send it.
 - **BR-1.3** A new account starts with balance **0**.
-- **BR-1.4** The currency must be a real ISO 4217 code. `XYZ` is rejected.
+- **BR-1.4** The currency must be a real ISO 4217 code **and** one of the currencies the market supports. `XYZ` (not a currency), `XXX` and `XAU` (not money for an account) are rejected. The list is part of the market profile (FR-12), read from configuration, so a new currency is a configuration change, not a code change. The list is checked **only when an account is created**. An entry on an existing account is not checked against the list: its currency must equal the account's currency (BR-2.8), and that is enough. So removing a currency from the list stops new accounts in it, and existing accounts keep working.
 - **BR-1.5** **Safe to retry:** creating an existing code again with the **same** type and currency returns the existing account, with no error and no second account.
 - **BR-1.6** Creating an existing code with a **different** type or currency is rejected. Something is wrong at the caller.
 - **BR-1.7** Customer accounts (`CUST:...`) must have allow negative = no.
@@ -677,6 +798,7 @@ Each FR follows the same pattern: **why** the business needs it → **in plain w
 | AC-1.5 | — | Type missing, or type `SAVINGS` | 400 `NOS1000` |
 | AC-1.6 | — | A `CUST:...` code with allow negative = true | 400 `NOS1000` |
 | AC-1.7 | — | Code `cust 123` (lower case, space) | 400 `NOS1000` |
+| AC-1.8 | The market supports a short list (for example `PLN`, `EUR`, `USD`, `GBP`, `JPY`, `BHD`; the owner fixes it in LED-029) | Currency `XXX`, `XAU` or a code not on the list | 400 `LDG1001`; nothing created |
 
 ---
 
@@ -701,7 +823,7 @@ Each FR follows the same pattern: **why** the business needs it → **in plain w
 
 - **BR-2.1** At least **2 postings**.
 - **BR-2.2** Every amount is **greater than 0**. The direction comes from the side, **never** from a minus sign.
-- **BR-2.3** Every amount has exactly the currency's number of decimals (§2.8), and the currency is a real ISO 4217 code.
+- **BR-2.3** Every amount has exactly the currency's number of decimals (§2.8), and the currency is a real ISO 4217 code. (The market's list of BR-1.4 is not checked here. It controls new accounts only.)
 - **BR-2.4** The entry is **balanced per currency**: for each currency, total debits = total credits.
 - **BR-2.5** The business type is one of the allowed values. `REVERSAL` can't be posted here; only FR-4 creates reversals.
 - **BR-2.6** The effective date isn't in the future.
@@ -946,6 +1068,9 @@ Every night, the service checks its own books and raises an **alert** if any che
 1. For each currency, total debits = total credits across the whole ledger.
 2. For each account, stored balance = the sum of its postings (BR-5.3).
 3. No account with allow negative = no is below 0.
+4. The audit chain is whole: each record holds the right hash of the one before it (FR-13).
+
+The check runs **in each cell** on its own database.
 
 ### FR-10. Publish events · Phase 2 (needs Kafka, T33)
 
@@ -954,12 +1079,81 @@ Every night, the service checks its own books and raises an **alert** if any che
 - **BR-10.1** After an entry is committed, the ledger publishes `LedgerEntryPosted` (entry ID, business reference, postings).
 - **BR-10.2** The event is saved in the **same transaction** as the entry (the *outbox pattern*), so it's never lost, and never sent for an entry that was rolled back.
 - **BR-10.3** An event may arrive **more than once**; consumers must handle duplicates.
+- **BR-10.4** Every event says which market cell it comes from (`marketCode` of the market profile). The reporting service of a market reads only the events of its own cell.
 
 ### FR-11. Reconciliation with the sponsor bank · Phase 3
 
 **Why:** Nostro's settlement account must match the real account at the sponsor bank, to the grosz, every day.
 
 Import the daily `camt.053` statement, match each line to a posting, and put unmatched items into a `SUSPENSE` account for a human to resolve (blueprint §6.5). Out of scope until payments with the sponsor bank exist (T35+).
+
+### FR-12. One ledger per market (cells) · Phase 3
+
+**Why:** each country has its own law about where data may live and which rules apply. Nostro must open a new market without rewriting the ledger, and without mixing the data of two countries.
+
+> [!tip] 💡 In plain words
+> One country, one safe. The same accountant works in every safe by the same rules. The safes are never merged, and nobody carries money from one safe to another in one go. Each safe writes its own line.
+
+**Business rules**
+
+- **BR-12.1** Each market has its own **cell**: its own `ledger-service` instance and its own database.
+- **BR-12.2** No cell reads or writes the database of another cell. Cells talk only through APIs and events.
+- **BR-12.3** The **code is the same** in every cell. A cell differs only by its **market profile**: the market code, the supported currencies (BR-1.4) and the retention time of audit records (BR-13.4). There is no `if` on the market in the code.
+- **BR-12.4** An account code is unique **inside a cell**. The same code may exist in two cells, and they are two different accounts.
+- **BR-12.5** The ledger never decides the market of a customer. The gateway has already sent the request to the right cell. The market is **not** a field of any request.
+- **BR-12.6** A transfer between two cells is **two normal entries (FR-2)**, one in each cell, with the same business reference and different idempotency keys. Each cell holds an inter-cell account for each other market and currency: `BANK:INTERCELL:{MARKET}:{CURRENCY}`, type `ASSET`, allow negative = yes. These accounts are created at setup, like every `BANK:` account (A4).
+- **BR-12.7** There is never one database transaction over two cells. The sender's `payment-service` asks the **receiver's `payment-service`** to post the second entry. A cell never calls another cell's ledger directly.
+- **BR-12.8** **Undo only on a final "no".** The first entry is reversed (FR-4) only when the receiver cell answers with a final business refusal (for example `LDG3001`, unknown account). A timeout or a `5xx` is **not** a "no": the receiver may have saved the entry. The caller sends the same request again with the **same** idempotency key, or asks for the entry by its business reference (FR-7), until it gets a final answer.
+- **BR-12.9** The idempotency key of each side is **derived from the transfer id** (for example `trf-777-out` and `trf-777-in`), so every retry, even after a crash, is the same request.
+- **BR-12.10** Only the minimum leaves the sender cell: the receiver's account reference, the amount, the currency and the transfer id. No name, no address.
+- **BR-12.11** The two inter-cell positions mirror each other: `BANK:INTERCELL:FR:EUR` in cell DE plus `BANK:INTERCELL:DE:EUR` in cell FR is always **0** once both sides are posted. Each cell reports its positions, and the settlement check compares them (CR-4). No cell reads the other's database to check it.
+- **BR-12.12** In the first version, a transfer between cells has **one currency** on both sides. Exchange between currencies is CR-2.
+- **BR-12.13** The market profile is a file in Git, so a change goes through a reviewed pull request. It takes effect when the cell starts. At start, the cell compares the profile with the last one it saw and writes an audit event if it changed (FR-13).
+
+**Acceptance criteria**
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-12.1 | Cells DE and FR, A in DE has 100.00 EUR, B in FR has 0 | A sends 100.00 EUR to B (Example 7) | Both entries `201`. DE: A 0.00, `BANK:INTERCELL:FR:EUR` −100.00. FR: B 100.00, `BANK:INTERCELL:DE:EUR` +100.00 |
+| AC-12.2 | Cell DE is running | The DE ledger tries to connect to the FR database | The connection is refused (no network route or no credentials) |
+| AC-12.3 | The DE entry is saved | Cell FR answers `422 LDG3001` (B's account does not exist) | The DE entry is reversed. A has 100.00 again. Both DE entries stay visible. |
+| AC-12.6 | The DE entry is saved | Cell FR times out, but it **did** save its entry | The caller sends the same request with the same key, gets the saved answer (`200`), and does **not** reverse. B has 100.00, A has 0.00, money exists once. |
+| AC-12.7 | Example 7 is done | Both cells report their inter-cell positions | DE −100.00 plus FR +100.00 = 0 |
+| AC-12.4 | The same build is started with the profile `DE` and with the profile `FR` | Both run the acceptance criteria of FR-1 | The same results, except for the supported currencies |
+| AC-12.5 | The profile of cell DE does not list `JPY` | An account in `JPY` is created in cell DE | 400 `LDG1001` (BR-1.4) |
+
+**Errors:** none new (§8.3).
+
+### FR-13. Audit trail · Phase 2
+
+**Why:** the regulator asks "who did this, and when?". The entries already answer it for money (BR-2.12, FR-3). Everything else the ledger does must be answered too.
+
+> [!tip] 💡 In plain words
+> A guest book at the door of the safe. Everyone who changes something writes their name, the time and what they did. Pages are numbered and each page repeats a stamp of the one before, so a torn-out page shows at once.
+
+**Business rules**
+
+- **BR-13.1** Every change that is not an entry, and every back-office read of customer-related data, writes an **audit event**: who (service or user), when (UTC), what (action and target), the old and the new value when something changed, and the `traceId`.
+- **BR-13.2** Audit events are **append-only**. The application's database user cannot UPDATE or DELETE them (same idea as BR-3.2).
+- **BR-13.3** Each event holds the **hash of the previous event** (a hash chain). A changed or removed event breaks the chain. The nightly check (FR-9) verifies the chain and raises an alert.
+- **BR-13.4** Events are copied to an archive that nobody can change (object storage with a lock). They are kept for the **retention time of the market profile** (for example 5 years for AML).
+- **BR-13.5** The audit event is saved in the **same transaction** as the change. If the change is rolled back, there is no audit event.
+- **BR-13.6** An audit event holds **no personal data** beyond IDs: no names, no IBANs (NFR-8).
+
+> [!warning] ⚠️ Trap: three different things
+> The **audit event** says who changed what, kept for years. The **domain event** (`LedgerEntryPosted`, FR-10) tells other services that money moved. The **application log** helps a developer find a bug and is short-lived. Do not use one for the job of another.
+
+**Acceptance criteria**
+
+| ID | Given | When | Then |
+|---|---|---|---|
+| AC-13.1 | — | An account is created (FR-1) | Exactly one audit event: who, when, action `ACCOUNT_CREATED`, target the code, the `traceId` |
+| AC-13.2 | Audit events exist | UPDATE or DELETE on the audit table with the app's user | The database rejects it |
+| AC-13.3 | The chain is whole | One stored event is changed directly in the database | The nightly check raises an alert and names the event |
+| AC-13.4 | — | A change fails and rolls back | No audit event for it |
+| AC-13.5 | — | Any audit event is read | It contains no name and no IBAN |
+
+**Errors:** none. There is no public endpoint in this phase. Back-office will read the events later.
 
 ---
 
@@ -978,6 +1172,8 @@ Import the daily `camt.053` statement, match each line to a posting, and put unm
 | FR-9 | Nightly self-check | 2 | (internal job) |
 | FR-10 | Publish events | 2 | (Kafka consumers) |
 | FR-11 | Reconciliation | 3 | (internal) |
+| FR-12 | One ledger per market (cells) | 3 | gateway, `payment-service` |
+| FR-13 | Audit trail | 2 | (internal), back-office later |
 
 ---
 
@@ -1010,6 +1206,7 @@ Three rules behind the names:
 - **The idempotency key goes in the header** `Idempotency-Key`, not in the body. It is not business data. It only says "this is the same request as before". With the key in the header, the ledger compares the body as it is.
 - **A missing or empty key gives `400`,** and nothing is processed. The key is at most 100 characters. This applies to `POST /journal-entries` and to the reversal.
 - **`POST /accounts` has no key.** The account `code` is unique, so it does the same job (BR-1.5).
+- **No market in any request.** The cell already knows its market from its profile (BR-12.5). A caller never sends a market, and the ledger never reads one.
 
 ### 8.3 Error codes
 
@@ -1022,7 +1219,7 @@ Every error has a **code** made of three letters and four digits, with no dash, 
 
 | Code      | Name                   | HTTP                            | When                                                                                                                                    | What the caller should do                                                    |
 | --------- | ---------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `LDG1001` | UNKNOWN_CURRENCY       | 400                             | Not an ISO 4217 code                                                                                                                    | Fix the request                                                              |
+| `LDG1001` | UNKNOWN_CURRENCY       | 400                             | Not an ISO 4217 code, or not supported in this market                                                                                                                    | Fix the request                                                              |
 | `LDG1002` | UNBALANCED_ENTRY       | 422                             | Debits ≠ credits in some currency                                                                                                       | Fix the caller's bug                                                         |
 | `LDG1003` | CURRENCY_MISMATCH      | 422                             | Posting currency ≠ account currency                                                                                                     | Fix the caller's bug                                                         |
 | `LDG1004` | IDEMPOTENCY_KEY_REUSED | 422                             | Same key, different content                                                                                                             | Fix the caller: it reuses keys                                               |
@@ -1644,11 +1841,15 @@ flowchart TD
 | NFR-1 | **Correctness beats speed.** | A wrong balance is a critical incident; a slow one is only an annoyance. |
 | NFR-2 | **No floating point** for money anywhere: not `double`, not `float`. Whole minor units inside, a string on the wire. | 0.1 + 0.2 ≠ 0.3 in floating point (§2.8). |
 | NFR-3 | **Concurrency-safe:** the 100-thread test (AC-2.13, T15) passes **every** time, not just once. | Race conditions show up rarely in tests and often in production. |
-| NFR-4 | **Own database:** the ledger has its own PostgreSQL database; no other service reads or writes it directly. | Only then can the ledger guarantee its rules. |
+| NFR-4 | **Own database:** the ledger has its own PostgreSQL database; no other service reads or writes it directly. Each market has its own ledger database (FR-12). | Only then can the ledger guarantee its rules. |
 | NFR-5 | **Audit:** every entry records when it was created (UTC) and which service or user created it. | Regulators ask "who did this?". |
 | NFR-6 | **Times in UTC**, ISO 8601 on the wire. | No confusion with time zones and daylight saving. |
 | NFR-7 | **Tested:** unit tests for the rules, integration tests against a real Postgres (Testcontainers, T14), and the concurrency test. Every AC in §6 has at least one test. | The ACs are the proof that the service does what this document says. |
 | NFR-8 | **Traceable:** every request has a correlation ID, and logs show the entry ID and business reference, never customer personal data. | Support can follow one payment through all services. |
+| NFR-9 | **Data residency:** the data of a market (database, backups, logs, events) stays in that market's region. | A regulator can forbid the data to leave the country (§1.5). |
+| NFR-10 | **One code for all markets:** no `if` on the market in the core code. A difference is configuration or one strategy class per market. | Every country `if` makes the next country harder, and a fix for one breaks another. |
+| NFR-11 | **Configuration is dated and audited:** a rule that changes while the system runs (a limit) is a new row with a start date, never an update. A file setting (a currency list) changes by a reviewed commit and is audited at start (BR-12.13). Every change writes an audit event (FR-13). | "Which limit applied on 3 March?" must have an answer. |
+| NFR-12 | **Retention per market:** audit records are kept for the time the market requires, and no longer than the law allows for personal data. | AML and privacy rules pull in two directions. Each market profile fixes the time. |
 
 ---
 
@@ -1662,6 +1863,8 @@ flowchart TD
 - Interest, loans, cards, overdrafts
 - Closing an account
 - Kafka (FR-10 waits for T33)
+- The compliance, KYC and reporting services and the gateway. They are planned (epic E6, §1.5). The ledger works without them.
+- Moving a customer from one market to another (CR-3)
 
 ### 10.2 Assumptions
 
@@ -1669,17 +1872,28 @@ flowchart TD
 - **A2** One currency per ledger account. A customer with PLN and EUR has two bank accounts, each with its own ledger accounts.
 - **A3** Idempotency keys are remembered forever in Phase 1. A retention limit can come later.
 - **A4** The bank's own accounts (`BANK:...`) are created once at setup, e.g. by a database migration or a setup call.
+- **A5** One market has one cell, and one cell has one ledger database.
+- **A6** The home market of a customer is set once, at sign-up, from the country of residence that KYC has verified. After that it comes only from the market directory, never from a request. The ledger does not store it.
+- **A7** The supported currencies of a market are a short, reviewed list, read from the market profile.
+- **A8** A transfer between two cells uses one currency (BR-12.12).
 
 ### 10.3 Open points (to decide later)
 
 - Back-dating: should there be a limit on how old an effective date can be? (Comes with month-end closing.)
 - Business types for holds (FR-8): names to be fixed in Phase 2.
+- Which markets come first, and which regions host their cells.
+- How often the inter-cell positions are settled, and whether they are netted (CR-4).
+- The retention time of each market (BR-13.4).
+- Where the audit archive lives locally (an object store with a lock) and how it is checked.
 
 ### 10.4 Future change requests (parked)
 
 | ID | Idea | Status |
 |---|---|---|
 | CR-1 | **Overdraft for customers:** let a customer go below 0 up to an agreed limit (today BR-1.7 and BR-2.9 forbid it). Practise it as a real change request: the business asks for it, the team holds a refinement session (user story, acceptance criteria, impact on FR-1, FR-2, FR-4, FR-5, FR-9), then this FRD and the code change. | Parked; after Phase 1 |
+| CR-2 | **Currency exchange (FX):** transfers and accounts in different currencies, with a rate and a fee. Today FX is out of scope, and a cross-cell transfer has one currency (BR-12.12). | Parked |
+| CR-3 | **A customer moves to another market:** their data and balances move from one cell to another. | Parked |
+| CR-4 | **Settlement and netting between cells:** how the inter-cell positions are paid and how often. | Parked |
 
 ---
 
@@ -1694,6 +1908,7 @@ Phase 1 is **done** when:
 5. ☐ 100 parallel transfers between two accounts end with the correct total, every run (T15).
 6. ☐ The app's database user can't UPDATE or DELETE entries or postings.
 7. ☐ Every design choice is explained in an ADR (ADR-002: ledger design, T24).
+8. ☐ The list of supported currencies is read from configuration, and `XXX`, `XAU` and `XYZ` are rejected (BR-1.4, AC-1.8).
 
 ---
 
@@ -1706,6 +1921,8 @@ These are design decisions only the owner can make. Write the answers in your no
 3. Where do you store the idempotency key, and what makes it unique?
 4. How do you make the database itself refuse UPDATE and DELETE?
 5. JPA or plain SQL (jOOQ or `JdbcClient`) for this service? Why? (T17)
+6. Where does the list of supported currencies live, and what must happen to accounts that already use a currency that is removed from the list?
+7. Why must a transfer between two markets never be one database transaction? What does the caller do when the second cell says "no", and what does it do when the second cell only times out? Why are these two cases different?
 
 ---
 
@@ -1723,6 +1940,7 @@ These are design decisions only the owner can make. Write the answers in your no
 5. ☐ **First feature: FR-1 (create a ledger account).** It's the smallest, and every other FR needs accounts. Write a test for each AC-1.x first, then the code.
 6. ☐ **Then FR-2 to FR-7, one at a time**, in FR order. Each FR ends with its ACs green. Ask for a review before starting the next one.
 7. ☐ **Phase 1 is done** when every box in §11 is ticked.
+8. ☐ **After Phase 1:** the market parts (FR-12, FR-13, §1.5) are built as epic E6. Read `docs/discussions/2026-12-13-multi-market-design.md` first.
 
 > [!tip] 💡 In plain words
 > **Think → design → build.** Steps 1–3 are thinking and design (no code), step 4 sets up the empty project, and steps 5–7 are the real coding, one FR at a time. If you're ever unsure what to do next, come back here and find the first empty box.
@@ -1733,6 +1951,7 @@ These are design decisions only the owner can make. Write the answers in your no
 
 | Version | Date | Change |
 |---|---|---|
+| 2.0 | 2026-12-13 | Nostro is now designed for **several markets** (owner's decision, discussion of 2026-12-13). New §1.5 (markets and cells), goals G6 and G7, two incident rows in §1.3, §2.8 (supported currencies), glossary terms, §3 (new actors), §4.4 (diagram of cells), Example 7 (transfer between two markets), FR-12 (one ledger per market), FR-13 (audit trail with a hash chain), changes in FR-1 (BR-1.4: the currency must be on the market's list, AC-1.8), FR-9 (audit chain check), FR-10 (BR-10.4: `marketCode` in events), §7, §8.2 (no market in a request), §8.3 (`LDG1001` text), NFR-9 to NFR-12, §10 (scope, assumptions A5 to A8, open points, CR-2 to CR-4), §11 (item 8), §12 (questions 6 and 7), §13 (step 8). The ledger itself stays market-agnostic. Review the same day: the market's currency list controls new accounts only (BR-1.4, BR-2.3); `BANK:INTERCELL` in the code convention; a market directory and the sign-up rule for the home market (A6); compliance runs in each cell; cross-cell rules BR-12.8 to BR-12.11 (undo only on a final "no", never on a timeout; keys derived from the transfer id; minimum data across cells; mirrored positions); AC-12.3 changed, AC-12.6 and AC-12.7 new; NFR-11 and question 7 made clearer. |
 | 1.9 | 2026-11-22 | §8.3, `LDG2003`: `details` has one item for each difference. If type and currency both differ, there are two items, `TYPE_DIFFERS` first, then `CURRENCY_DIFFERS` (owner's decision, LED-010). This replaces the "type wins, one item" rule of v1.8 and matches the `NOS1000` rule that `details` lists every problem. |
 | 1.8 | 2026-11-22 | §8.3: the top-level `message` is **removed** from `error` (four fields inside `error`: `status`, `code`, `category`, `details`). Reason (owner's decision, LED-010): the same text was written twice, in `error` and in `details`; `code` and `details` say everything; removing a field is cheap now and breaking later (§8.5). Examples and the content rules were changed. `LDG2003`: one `details` item only; if type and currency both differ, `TYPE_DIFFERS` wins (the type is checked first). |
 | 1.7 | 2026-11-15 | §8.3: new field violation `NOT_ONE_OF` with the text `The value must be one of: [{values}].`, the values in square brackets (owner's decision, LED-008). It is used for short, closed lists such as the account type (`ASSET`, `LIABILITY`, `EQUITY`, `INCOME`, `EXPENSE`); `{values}` is filled from our own list, never from the caller's input. `UNKNOWN_VALUE` stays for long lists, such as the ISO 4217 currencies. Type `SAVINGS` (AC-1.5) now gives `NOT_ONE_OF`; currency `XYZ` (AC-1.4) gives `UNKNOWN_VALUE`. |
