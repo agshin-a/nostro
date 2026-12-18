@@ -8,15 +8,16 @@ import com.nostro.ledger.error.ErrorDetail;
 import com.nostro.ledger.error.ErrorResponse;
 import com.nostro.ledger.error.exceptions.AccountCodeConflictException;
 import com.nostro.ledger.error.exceptions.AccountNotFoundException;
-import com.nostro.ledger.error.violations.Violations;
 import jakarta.validation.ConstraintViolation;
 import java.time.Instant;
-import java.util.HashMap;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import java.util.stream.Collectors;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterValidationResult;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 
 @ControllerAdvice
@@ -168,16 +170,45 @@ public class GlobalExceptionHandler {
       HandlerMethodValidationException ex) {
 
     ErrorCode errorCode = ErrorCode.NOS1000;
+    List<ErrorDetail> details = new ArrayList<>();
 
-
-        List<ParameterValidationResult>result = ex.getParameterValidationResults();
-
-     // Map<Violations,List<ParameterValidationResult>> mapping =Map.of()
-
-
+    for (ParameterValidationResult result : ex.getParameterValidationResults()) {
+      RequestHeader header =
+          result.getMethodParameter().getParameterAnnotation(RequestHeader.class);
 
 
 
-    return null;
+      if (Objects.isNull(header)) {
+        continue;
+      }
+
+      String headerName = header.value();
+
+      for (MessageSourceResolvable error : result.getResolvableErrors()) {
+        List<String> codes = Arrays.asList(Objects.requireNonNull(error.getCodes()));
+
+        if (codes.contains("NotBlank")) {
+          details.add(
+              new ErrorDetail("header:" + headerName, "REQUIRED", error.getDefaultMessage()));
+        } else if (codes.contains("Size")) {
+          details.add(
+              new ErrorDetail("header:" + headerName, "TOO_LONG", error.getDefaultMessage()));
+        }
+      }
+    }
+
+    return ResponseEntity.status(errorCode.getStatus())
+        .body(
+            ErrorResponse.builder()
+                .traceId("placeholder")
+                .timestamp(Instant.now())
+                .error(
+                    ErrorBody.builder()
+                        .status(String.valueOf(errorCode.getStatus()))
+                        .code(errorCode)
+                        .category(errorCode.getCategory())
+                        .details(details)
+                        .build())
+                .build());
   }
 }
