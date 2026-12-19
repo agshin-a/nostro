@@ -1,3 +1,9 @@
 .idea
 .DS_Store
 
+
+# Obsidian keeps local window state here; it lists files from outside the repo
+docs/.obsidian/workspace.json
+
+# Large or third-party reference files stay local
+docs/reference/
