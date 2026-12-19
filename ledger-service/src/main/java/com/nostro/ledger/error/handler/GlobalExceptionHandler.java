@@ -1,6 +1,8 @@
 package com.nostro.ledger.error.handler;
 
 import static com.nostro.ledger.error.violations.Violations.ACCOUNT_NOT_FOUND;
+import static com.nostro.ledger.error.violations.Violations.REQUIRED;
+import static com.nostro.ledger.error.violations.Violations.TOO_LONG;
 
 import com.nostro.ledger.error.ErrorBody;
 import com.nostro.ledger.error.ErrorCode;
@@ -176,8 +178,6 @@ public class GlobalExceptionHandler {
       RequestHeader header =
           result.getMethodParameter().getParameterAnnotation(RequestHeader.class);
 
-
-
       if (Objects.isNull(header)) {
         continue;
       }
@@ -189,10 +189,9 @@ public class GlobalExceptionHandler {
 
         if (codes.contains("NotBlank")) {
           details.add(
-              new ErrorDetail("header:" + headerName, "REQUIRED", error.getDefaultMessage()));
+              new ErrorDetail("header:" + headerName, REQUIRED, error.getDefaultMessage()));
         } else if (codes.contains("Size")) {
-          details.add(
-              new ErrorDetail("header:" + headerName, "TOO_LONG", error.getDefaultMessage()));
+          details.add(new ErrorDetail("header:" + headerName, TOO_LONG, error.getDefaultMessage()));
         }
       }
     }
