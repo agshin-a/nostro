@@ -8,4 +8,6 @@ public final class Violations {
   public static final String TYPE_DIFFERS = "TYPE_DIFFERS";
   public static final String CURRENCY_DIFFERS = "CURRENCY_DIFFERS";
   public static final String ACCOUNT_NOT_FOUND = "ACCOUNT_NOT_FOUND";
+  public static final String REQUIRED = "REQUIRED";
+  public static final String TOO_LONG = "TOO_LONG";
 }
