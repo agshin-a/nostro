@@ -1,5 +1,5 @@
-# Sends pull request news to the "Nostro Jira" Telegram group:
-# opened, merged, closed, reviews and comments, with the person's GitHub name.
+# Sends pull request news to the "Nostro Jira" Telegram group.
+# Each message is one sentence: who did what, for example "Ramin merged PR #15 into main".
 # The bot token lives in the repository secret TELEGRAM_BOT_TOKEN, never in this file.
 
 name: Telegram PR notifications
@@ -14,7 +14,9 @@ on:
   issue_comment:
     types: [created]
 
-permissions: {}
+# Read access is needed to find the target branch of a pull request comment.
+permissions:
+  pull-requests: read
 
 jobs:
   notify:
@@ -26,53 +28,73 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: "-5040574638"
-          JIRA_URL: "https://aqsinaxmedli.atlassian.net/browse/"
+          GITHUB_TOKEN: ${{ github.token }}
         # The event JSON is read with jq, so titles and comments are never run as shell code.
         run: |
-          text=$(jq -r --arg event "$GITHUB_EVENT_NAME" --arg jira "$JIRA_URL" '
-            def pr: (.pull_request // .issue);
-            def who(user): "<b>" + (user.login | @html) + "</b>";
-            def link: "<a href=\"" + pr.html_url + "\">PR #" + (pr.number | tostring) + "</a> " + (pr.title | @html);
-            def short: if length > 300 then .[0:300] + "…" else . end;
-            def quote: "\n<i>" + ((. // "") | short | @html) + "</i>";
-            def jira:
-              [(pr.title + " " + (.pull_request.head.ref // "")) | scan("NST-[0-9]+")] as $keys
-              | if ($keys | length) > 0 then "\nJira: <a href=\"" + $jira + $keys[0] + "\">" + $keys[0] + "</a>" else "" end;
+          event_file="$GITHUB_EVENT_PATH"
+          api="https://api.github.com"
+          auth="Authorization: Bearer $GITHUB_TOKEN"
 
+          # 1. What happened. Empty means "nothing to send".
+          what=$(jq -r --arg event "$GITHUB_EVENT_NAME" '
             if $event == "pull_request" then
-              if .action == "closed" and .pull_request.merged then
-                "✅ " + who(.pull_request.merged_by) + " merged " + link + "\ninto " + .pull_request.base.ref + jira
-              elif .action == "closed" then
-                "⛔ " + who(.sender) + " closed " + link + " without merging" + jira
-              else
-                "🔀 " + who(.pull_request.user) + " opened " + link
-                + "\n" + .pull_request.head.ref + " → " + .pull_request.base.ref + jira
-              end
+              if .action == "closed" and .pull_request.merged then "merged"
+              elif .action == "closed" then "closed without merging"
+              elif .action == "reopened" then "reopened"
+              else "created" end
             elif $event == "pull_request_review" then
-              if .review.state == "approved" then
-                "👍 " + who(.review.user) + " approved " + link + jira
-              elif .review.state == "changes_requested" then
-                "✋ " + who(.review.user) + " asked for changes on " + link + (.review.body | quote) + jira
-              elif (.review.body // "") != "" then
-                "💬 " + who(.review.user) + " reviewed " + link + (.review.body | quote) + jira
-              else
-                ""
-              end
-            elif $event == "pull_request_review_comment" then
-              "💬 " + who(.comment.user) + " commented on <code>" + (.comment.path | @html) + "</code> in " + link
-              + (.comment.body | quote) + jira
-            elif $event == "issue_comment" then
-              "💬 " + who(.comment.user) + " commented on " + link + (.comment.body | quote) + jira
-            else
-              ""
-            end
-          ' "$GITHUB_EVENT_PATH")
+              if .review.state == "approved" then "approved"
+              elif .review.state == "changes_requested" then "asked for changes on"
+              elif (.review.body // "") != "" then "reviewed"
+              else "" end
+            else "commented on" end
+          ' "$event_file")
 
           # A review with no text comes together with its line comments; those are sent instead.
-          if [ -z "$text" ]; then
+          if [ -z "$what" ]; then
             echo "Nothing to send for this event."
             exit 0
           fi
+
+          # 2. Who did it: GitHub login first, then the real name from the profile.
+          login=$(jq -r --arg event "$GITHUB_EVENT_NAME" '
+            if $event == "pull_request" then
+              if .action == "closed" and .pull_request.merged then .pull_request.merged_by.login
+              elif .action == "closed" then .sender.login
+              else .pull_request.user.login end
+            elif $event == "pull_request_review" then .review.user.login
+            else .comment.user.login end
+          ' "$event_file")
+          name=$(curl --silent -H "$auth" "$api/users/$login" | jq -r '.name // empty')
+          name="${name:-$login}"
+
+          # 3. Which pull request, its target branch and its Jira key.
+          #    A plain PR comment does not carry the branches, so they are asked from the PR.
+          pr_number=$(jq -r '(.pull_request // .issue).number' "$event_file")
+          pr_url=$(jq -r '(.pull_request // .issue).html_url' "$event_file")
+          pr_json=$(jq -c '.pull_request // empty' "$event_file")
+          if [ -z "$pr_json" ]; then
+            pr_json=$(curl --silent -H "$auth" "$api/repos/$GITHUB_REPOSITORY/pulls/$pr_number")
+          fi
+          target=$(echo "$pr_json" | jq -r '.base.ref // "main"')
+          jira_key=$(echo "$pr_json" | jq -r '[((.head.ref // "") + " " + (.title // "")) | scan("NST-[0-9]+")][0] // empty')
+
+          # The comment text, for comments and change requests only.
+          comment=$(jq -r '.comment.body // .review.body // empty' "$event_file")
+
+          text=$(jq -n -r \
+            --arg what "$what" --arg name "$name" --arg number "$pr_number" --arg url "$pr_url" \
+            --arg target "$target" --arg jira "$jira_key" --arg comment "$comment" '
+            def short: if length > 300 then .[0:300] + "…" else . end;
+            ({ "merged": "✅", "created": "🔀", "reopened": "🔀", "approved": "👍",
+               "asked for changes on": "✋", "closed without merging": "⛔" }[$what] // "💬")
+            + " <b>" + ($name | @html) + "</b> " + $what
+            + " <a href=\"" + $url + "\">PR #" + $number + "</a>"
+            + (if $what == "merged" or $what == "created" then " into " + ($target | @html) else "" end)
+            + (if $jira != "" then " (" + $jira + ")" else "" end)
+            + (if $comment != "" and ($what | test("commented|reviewed|changes"))
+               then "\n<i>" + ($comment | short | @html) + "</i>" else "" end)
+          ')
 
           jq -n --arg chat "$TELEGRAM_CHAT_ID" --arg text "$text" \
             '{chat_id: $chat, text: $text, parse_mode: "HTML", disable_web_page_preview: true}' \
