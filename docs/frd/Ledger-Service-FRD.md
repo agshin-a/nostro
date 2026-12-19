@@ -5,7 +5,7 @@
 | **Service**  | `ledger-service`                                                    |
 | **Owner**    | Agshin                                                              |
 | **Author**   | Claude (architect)                                                  |
-| **Version**  | 2.0, 2026-12-13 (history in §14)                                    |
+| **Version**  | 2.2, 2026-12-17 (history in §14)                                    |
 | **Status**   | Phase 1 ready for design                                            |
 | **Based on** | Blueprint §5.3, §5.4, §6 (ledger), §13 (regulation) and T01 (double-entry accounting) |
 
@@ -85,6 +85,8 @@
         - [[#8.4.7 What the API does not offer, on purpose|8.4.7 What the API does not offer, on purpose]]
     - [[#8.5 How the API changes over time|8.5 How the API changes over time]]
 - [[#9. Non-functional requirements|9. Non-functional requirements]]
+    - [[#9.1 The list|9.1 The list]]
+    - [[#9.2 Size and speed|9.2 Size and speed]]
 - [[#10. Scope, assumptions and open points|10. Scope, assumptions and open points]]
     - [[#10.1 Out of scope (for now)|10.1 Out of scope (for now)]]
     - [[#10.2 Assumptions|10.2 Assumptions]]
@@ -155,6 +157,7 @@ Nostro is built to work in **several countries** (§1.5). The ledger is the same
 | G5 | **Money is never created or lost** | Every movement takes money from somewhere and puts the same amount somewhere else. The books always add up. |
 | G6 | **One bank, many markets** | The same ledger code and the same rules serve every country. Opening a new market means new configuration and a new cell, not a rewrite (§1.5). |
 | G7 | **Data stays in its market** | The ledger data of a market lives in that market's own database, so a regulator's residency rule can be met (FR-12). |
+| G8 | **Fast at full size** | The app feels instant for a million customers on salary day, in year 3 as on day 1. Speed is never bought with correctness (NFR-1, §9.2). |
 
 ### 1.3 What goes wrong in banks without these rules
 
@@ -170,6 +173,8 @@ These are real kinds of incidents. The requirements in §6 exist to prevent each
 | Amounts like 0.1 + 0.2 become 0.30000000000000004 | Off-by-a-grosz balances that never reconcile | Whole-number amounts (§2.8, NFR-2) |
 | A country rule is copied into the core code with an `if` | Every new country means changing money code, and a fix for one country breaks another | One code for all markets; rules are data or one strategy per market (§1.5, NFR-10) |
 | A customer's data is stored in a country where the law forbids it | A fine, and a stop order from the regulator | One cell and one database per market (FR-12, NFR-9) |
+| Everything is fast in testing with 100 rows. After a year there are a billion postings, and the statement reads the whole table | "My history takes 10 seconds to load", then the app times out | One planned index for every query, cursor paging, proof on realistic data (§9.2) |
+| Every payment also books a fee on the same bank account, so every payment waits for the lock on that one row | Payments slow down or time out at the busiest hour | Hot accounts are measured and split when needed (§9.2.5) |
 
 ### 1.4 The golden rule
 
@@ -456,7 +461,9 @@ A saved entry is **never changed or deleted**. A mistake is corrected by adding 
 | **Hash chain** | Each audit record holds the hash of the one before it, so a changed record breaks the chain and shows (FR-13) | — |
 | **Hold** | Money blocked for a pending payment: not spendable, not gone yet (Phase 2) | hotel deposit on a card |
 | **Home market** | The market of the customer's contract. It decides the rules and the cell. It is set at sign-up, never sent by the client. | `PL` |
+| **Hot account** | An account that almost every entry touches, so every entry waits for its lock (§9.2.5) | `BANK:INCOME:FEES:PLN` |
 | **Idempotency key** | The caller's ticket number that stops double processing (§2.9) | `pay-777` |
+| **Index** | A sorted list the database keeps next to a table, like the index at the back of a book, so it can jump to rows instead of reading them all (§9.2.3) | index on `account.code` |
 | **Inter-cell account** | A bank account in one cell that records the position against another market | `BANK:INTERCELL:FR:EUR` |
 | **Journal entry** | One business event in the ledger, with 2+ postings (§2.6) | "A pays B 30 PLN" |
 | **Ledger account** | One pot of money in the ledger (§2.7) | `BANK:INCOME:FEES:PLN` |
@@ -466,8 +473,12 @@ A saved entry is **never changed or deleted**. A mistake is corrected by adding 
 | **Normal side** | The side that makes an account bigger (§2.4) | credit, for liabilities |
 | **Outbox** | A way to save "an event to publish" in the same transaction as the data (Phase 2) | FR-10 |
 | **Overdraft** | A customer account going below 0. Not allowed in Nostro. | — |
+| **p95 / p99** | A speed target: 95 (or 99) of every 100 requests must be faster than this | p95 ≤ 50 ms |
+| **Partition** | One table stored in pieces, for example one piece per month, so a query reads only the pieces it needs (§9.2.6) | `posting` for 2027-01 |
 | **Posting** | One line of an entry: account, side, amount (§2.6) | "D `CUST:123:AVAILABLE` 3000" |
 | **Standard error** | The one JSON error shape used by every Nostro service: `traceId`, `timestamp` and an `error` object | §8.3 |
+| **Query plan** | How the database will find the rows: with an index or by reading the whole table. `EXPLAIN ANALYZE` shows it with real times (§9.2.4) | "Index Scan" vs "Seq Scan" |
+| **Read replica** | A read-only copy of the database, a moment behind the original, for heavy reads that must not slow down payments (§9.2.6) | FR-9 runs there |
 | **Reconciliation** | Comparing our books with the partner bank's statement, line by line (Phase 3) | FR-11 |
 | **Retention** | How long a record must be kept. It differs by market. | 5 years (AML) |
 | **Reversal** | A new entry that cancels an older one by swapping D and C (§2.11) | FR-4 |
@@ -1070,7 +1081,7 @@ Every night, the service checks its own books and raises an **alert** if any che
 3. No account with allow negative = no is below 0.
 4. The audit chain is whole: each record holds the right hash of the one before it (FR-13).
 
-The check runs **in each cell** on its own database.
+The check runs **in each cell** on its own database. It reads every posting, so it runs on a **read replica** (§9.2.6), never on the main database, and payments never wait for it. Incident drill 4 (§9.2.4) shows why: the check is run once on the main database during a load test first.
 
 ### FR-10. Publish events · Phase 2 (needs Kafka, T33)
 
@@ -1231,7 +1242,7 @@ Every error has a **code** made of three letters and four digits, with no dash, 
 | `LDG3002` | ENTRY_NOT_FOUND        | 404                             | Unknown entry ID                                                                                                                        | Check the ID                                                                 |
 | `NOS1000` | VALIDATION_FAILED      | 400                             | A field is missing or malformed: amount ≤ 0, wrong decimals, fewer than 2 postings, bad code format, unknown business type, future date | Fix the request; don't retry as is                                           |
 | `NOS1001` | MALFORMED_REQUEST      | 400                             | The body cannot be read: broken JSON, wrong type for a field, an empty body                                                             | Fix the request; don't retry as is                                           |
-| `NOS1002` | METHOD_NOT_ALLOWED     | 405                             | The URL exists, but not with this HTTP method (for example `GET /accounts`)                                                             | Use the right method                                                         |
+| `NOS1002` | METHOD_NOT_ALLOWED     | 405 (with `Allow`)              | The URL exists, but not with this HTTP method (for example `GET /accounts`)                                                             | Use the right method                                                         |
 | `NOS1003` | UNSUPPORTED_MEDIA_TYPE | 415                             | The body is not JSON (`Content-Type` is missing or wrong)                                                                               | Send `application/json`                                                      |
 | `NOS3001` | ENDPOINT_NOT_FOUND     | 404                             | The URL does not exist                                                                                                                  | Check the URL                                                                |
 | `NOS4001` | INTERNAL_ERROR         | 500                             | A bug or an unexpected failure inside the ledger                                                                                        | Retry later with the **same** key; if it keeps failing, tell the ledger team |
@@ -1322,6 +1333,15 @@ The message is a business decision, not a developer's choice. The same problem g
 | `WRONG_DECIMALS`      | `NOS` | The number of decimals does not fit the currency                                                                           | `The number of decimals does not match the currency.` |
 | `INVALID_COMBINATION` | `NOS` | Each value is fine alone, but they cannot be used together (for example a `CUST:` code with allow negative = true, BR-1.7) | `These values cannot be used together.`               |
 
+*Body violations* (used with `NOS1001`, exactly one item):
+
+| `violation` | Owner | When | `target` | `message` |
+|---|---|---|---|---|
+| `UNREADABLE` | `NOS` | The body is not valid JSON, or it is empty | `body` | `The body is not valid JSON.` |
+| `WRONG_TYPE` | `NOS` | The JSON is fine, but a known field has the wrong type (for example `"allowNegative": "yes"`, or a number where an object is expected) | `body:` + the field path, same style as `NOS1000` (for example `body:allowNegative`, `body:postings[1].amount`) | `The value has the wrong type.` |
+
+Why `NOS1001` has a detail: the code alone does not tell the caller's developer **which** of the three cases it is, or which field. Good public APIs name the field, never the value. The parser's own text is **never** sent: it can contain the caller's values and Java class names.
+
 *Business and rule violations* (one per code, see the table after this list):
 
 | `violation` | Owner | `message` |
@@ -1351,7 +1371,8 @@ For the other codes, there is one item with this `target` and `violation`:
 | `LDG2004` | `entry:42` | `IS_A_REVERSAL` |
 | `LDG3001` | `account:CUST:ZZZ:AVAILABLE` | `NOT_FOUND` |
 | `LDG3002` | `entry:999999` | `NOT_FOUND` |
-| `NOS1001`, `NOS1002`, `NOS1003`, `NOS3001`, `NOS4001`, `NOS4002` | none: `details` is `[]` | |
+| `NOS1001` | `body` or `body:allowNegative` | `UNREADABLE` or `WRONG_TYPE` (see "Body violations") |
+| `NOS1002`, `NOS1003`, `NOS3001`, `NOS4001`, `NOS4002` | none: `details` is `[]` | |
 
 A system error looks like this:
 
@@ -1570,10 +1591,14 @@ GET /api/v1/accounts/CUST:A:AVAILABLE
 - **Limits:** 20 by default, 100 at most (BR-6.3). A limit of `500` gives `400` (AC-6.5). A new account gives `200` with an empty list (BR-6.5). An unknown account gives `404`.
 - The answer also needs the business type and the reference, so the query reads `journal_entry` too.
 
-> [!warning] ⚠️ Two open points about the tables (decide before FR-6)
-> The applied migrations `V1` to `V4` never change. A change is a new file, `V5`.
-> 1. **Sort order.** `posting_id` is a random UUID. It cannot tell which posting is newer. Add a column that grows with time, for example a sequence number. The cursor holds that number. Add an index on `posting(account_id, position)`.
-> 2. **Balance after (BR-6.1).** Store `balance_after` on each posting when it is written. The balance is already known at that moment. The posting is never changed later, so FR-3 still holds. The other way is to calculate it on every read. That gets slow for long histories. **Decision: store it.**
+> [!info] Decided (v2.2): what the statement needs in the tables
+> The applied migrations `V1` to `V4` never change. Each change is a new migration file.
+> 1. **Sort order.** `posting_id` is a random UUID, so it cannot tell which posting is newer. Each posting gets a `position`: a number from a database sequence that grows with every new posting.
+> 2. **Date filter (BR-6.4).** Each posting gets a copy of its entry's `created_at`. It is written once with the posting and never changes, so the statement does not need to read `journal_entry` to filter by date.
+> 3. **Balance after (BR-6.1).** Each posting stores `balance_after` when it is written. The balance is already known at that moment, and the posting never changes later (FR-3). Calculating it on every read would get slower every month.
+> 4. **The index:** `posting(account_id, created_at, position)`. The cursor holds `created_at` and `position` of the last line seen. §9.2.3 lists it with all other queries.
+>
+> Items 1 to 3 are **copies** of facts that exist elsewhere (denormalization). They are safe because a posting is never changed (FR-3), and FR-9 checks the balances.
 
 ```json
 GET /api/v1/accounts/CUST:A:AVAILABLE/postings?limit=2
@@ -1626,6 +1651,7 @@ sequenceDiagram
 - **Money is a whole number inside.** `"31.00"` becomes `3100`, using the decimals of the currency. "Debits equal credits" is checked in whole numbers, per currency. No numbers with fractions anywhere.
 - **Balances change while the account rows are locked.** The service locks the accounts (`SELECT ... FOR UPDATE`). It calculates the net change of each account and checks the overdraft rule (BR-2.9). Then it updates the balance. If it read the balance in Java, added the amount and wrote it back, parallel requests would lose updates (BR-2.11, AC-2.13).
 - **Lock in a fixed order.** Request 1 moves A to B. Request 2 moves B to A. If each one locks in the order of its own lines, each waits for the other forever (a deadlock). If both lock in alphabetical order of the account code, the second one simply waits.
+- **Keep the lock short.** All checks that need no database (Stage A) run **before** the transaction. Inside it: lock, check, write, commit. Nothing slow (no call to another service) happens while rows are locked. Every millisecond inside the lock is a millisecond the next payment on the same account waits (§9.2.5).
 
 ```mermaid
 sequenceDiagram
@@ -1685,7 +1711,7 @@ Location: /api/v1/journal-entries/{new entry id}
 **Technical idea**
 
 - **Two ways in.** The entry `id` is unique, so it gives one entry. The business `reference` is **not** unique (BR-7.2). One transfer can have a hold, a settlement and a reversal. So the reference gives a list. The list is empty if the reference is unknown. Both ways only read, so they are safe to repeat.
-- **Reversal links.** The link is saved once, on the **reversal's** row (`reversed_entry_id`). "Reverses #41" is read from that row. "Reversed by #42" is found by searching for the row whose `reversed_entry_id` is this entry (BR-4.7). That search needs an index on `reversed_entry_id`. The search by reference needs an index on `reference`.
+- **Reversal links.** The link is saved once, on the **reversal's** row (`reversed_entry_id`). "Reverses #41" is read from that row. "Reversed by #42" is found by searching for the row whose `reversed_entry_id` is this entry (BR-4.7). That search needs an index on `reversed_entry_id`. It is a **unique** index, so the database itself also refuses a second reversal of the same entry (BR-4.3). The search by reference needs an index on `reference`, and the postings of an entry need an index on `posting.journal_entry_id` (§9.2.3).
 - Unknown id: `404 LDG3002`.
 - After a timeout, the safest step is to send the **original POST again with the same key**. It returns the saved answer, or creates the entry if it was not saved. Use `GET` to look. Do not use it to decide whether to send again.
 
@@ -1836,6 +1862,8 @@ flowchart TD
 
 ## 9. Non-functional requirements
 
+### 9.1 The list
+
 | ID | Requirement | Why it matters |
 |---|---|---|
 | NFR-1 | **Correctness beats speed.** | A wrong balance is a critical incident; a slow one is only an annoyance. |
@@ -1850,6 +1878,86 @@ flowchart TD
 | NFR-10 | **One code for all markets:** no `if` on the market in the core code. A difference is configuration or one strategy class per market. | Every country `if` makes the next country harder, and a fix for one breaks another. |
 | NFR-11 | **Configuration is dated and audited:** a rule that changes while the system runs (a limit) is a new row with a start date, never an update. A file setting (a currency list) changes by a reviewed commit and is audited at start (BR-12.13). Every change writes an audit event (FR-13). | "Which limit applied on 3 March?" must have an answer. |
 | NFR-12 | **Retention per market:** audit records are kept for the time the market requires, and no longer than the law allows for personal data. | AML and privacy rules pull in two directions. Each market profile fixes the time. |
+| NFR-13 | **Speed targets** at the planned size and the peak load of §9.2.1, measured inside the service: get a balance p95 ≤ 50 ms, a statement page p95 ≤ 100 ms (page 500 as fast as page 1, also for an account with millions of postings), get an entry p95 ≤ 50 ms, post an entry p95 ≤ 200 ms at 200 entries per second. | The app calls the ledger every time a customer opens it. A slow ledger makes the whole bank feel slow. |
+| NFR-14 | **No query reads a whole big table** while customers use the bank. Every query has a planned index (§9.2.3), and its plan is shown with `EXPLAIN ANALYZE` on realistic data before it is merged (§9.2.4). | A full read of `posting` gets slower every day. It is invisible with 100 rows and fatal with a billion. |
+| NFR-15 | **Money decisions read the main database only.** The overdraft check, the balance shown to the customer and the idempotency check never read a replica. Heavy reads that may be a moment old (FR-9, reports) read a replica (§9.2.6). | A replica is a little behind. A balance that is one second old can let money be spent twice. |
+| NFR-16 | **Growth is planned:** every table that grows forever has a rule for size: kept forever and partitioned (`posting`, `journal_entry`), or deleted after a fixed time (`idempotency_key`, A3). | A bank never deletes its history, so the database only grows. Without a plan, it gets slower and more expensive every month. |
+
+### 9.2 Size and speed
+
+> [!tip] 💡 In plain words
+> A query that is fast with 100 rows can be terribly slow with a billion. The database is like a library: with ten books you look at every shelf, with ten million you need the catalogue. An **index** is that catalogue. This section says how big the ledger will get, how fast it must be, and which catalogue every question needs.
+
+#### 9.2.1 The planning numbers (one market, year 3)
+
+These are planning numbers, not measurements (A9). They decide the design.
+
+| What | Number | Where it comes from |
+|---|---|---|
+| Customers | 1,000,000 | Business plan for one market, year 3 |
+| Ledger accounts | about 3,000,000 | About 3 per customer (`AVAILABLE`, `HELD`, sometimes a second currency), plus a few hundred bank accounts |
+| Entries | about 30,000,000 per month, 1,000,000 per day | About 30 money movements per customer per month |
+| Postings | about 90,000,000 per month, **over 1 billion per year** | About 3 postings per entry (example 2). The biggest table in the bank |
+| Peak writes | about 120 entries per second; design for **200** | Salary day, 9 to 10 in the morning: about 10 times the average |
+| Balance reads | about 5,000,000 per day, peak about 500 per second | About 5 app openings per customer per day |
+| Statement reads | about 1,000,000 per day, peak about 100 per second | Most read only page 1 |
+| Idempotency keys | about 30,000,000 per month | One per entry. Each keeps the first answer, about 1 KB, so about 30 GB per month |
+| Biggest single account | millions of postings | `BANK:INCOME:FEES:PLN` gets one posting per paid fee, every day, forever |
+
+#### 9.2.2 What this means
+
+- **`posting` decides everything.** A billion rows a year means: every query on it must use an index, and the table needs a plan for growth (§9.2.6).
+- **Customer accounts are small, bank accounts are huge.** A customer has a few hundred postings a year. `BANK:INCOME:FEES:PLN` has millions. The statement must be fast for both (NFR-13).
+- **Writes are spread, except on bank accounts.** 200 entries per second on a million different customers is easy. 200 entries per second that all lock the same fee account is a queue (§9.2.5).
+- **Idempotency keys are big and only needed for a short time.** A retry comes seconds or minutes later, never months later (A3).
+
+#### 9.2.3 Every query and its index
+
+Each query the service runs is listed here with the index it needs. A new query is added here **before** it is coded.
+
+| Query (in words) | FR | Table | Index | Status |
+|---|---|---|---|---|
+| Find an account by `code` (create, get, lock for an entry) | FR-1, FR-2, FR-5 | `account` | unique `code` | ✅ V1 (`UNIQUE` creates the index) |
+| Find a key, save a key | FR-2, FR-4 | `idempotency_key` | primary key `idempotency_key` | ✅ V4 |
+| Statement page: one account's postings, newest first, older than the cursor, optional dates | FR-6 | `posting` | `(account_id, created_at, position)` | New migration, with FR-6 |
+| All postings of one entry | FR-4, FR-7 | `posting` | `(journal_entry_id)` | New migration, with FR-7 |
+| Entries by business reference | FR-7 | `journal_entry` | `(reference)` | New migration, with FR-7 |
+| "Reversed by": the entry whose `reversed_entry_id` is this one | FR-4, FR-7 | `journal_entry` | **unique** `(reversed_entry_id)` | New migration, with FR-4. Also enforces BR-4.3 |
+| Keys older than the retention time | A3 | `idempotency_key` | `(created_at)` | Phase 2, with the clean-up job. The column `created_at` is added in Phase 1 |
+| Sum of all postings per account | FR-9 | `posting` | none: it reads everything **on purpose**, on a replica | Phase 2 |
+
+> [!warning] ⚠️ Trap: a foreign key is not an index
+> `posting.account_id` and `posting.journal_entry_id` point to other tables (foreign keys). Many developers think PostgreSQL then indexes them automatically. **It does not.** Without the indexes above, "all postings of one entry" reads the whole `posting` table. The statement index starts with `account_id`, so it also serves every search by `account_id` alone.
+
+> [!tip] 💡 Why these indexes and no more
+> Every index makes reads faster and **writes slower**: each new posting must also be added to every index of `posting`. So an index is added only for a query that exists. `posting` gets two indexes, not five.
+
+#### 9.2.4 How speed is proven
+
+1. **Realistic data.** A script fills a local database with lab data: 1,000,000 accounts, 10,000,000 postings in balanced entries, and one bank account with 1,000,000 postings (the worst case for the statement). The full year-3 size does not fit on a laptop. The lab is big enough that a missing index hurts.
+2. **The plan.** Each new query is run with `EXPLAIN ANALYZE`. The plan must show an index (`Index Scan`, `Index Only Scan`), not a full read of a big table (`Seq Scan`), and the time must fit NFR-13.
+3. **The proof goes into the pull request:** the query, its plan and its time on lab data.
+4. **What is slow in real use:** PostgreSQL's `pg_stat_statements` counts the total time of every query. The top of that list is what to improve next. It is switched on in every environment.
+5. **Incident drills.** The team learns the real failures on purpose before production does: build the slow version on lab data, put load on it, watch it fail, investigate, fix, prove, and write a postmortem (`docs/postmortems/`). Drill 1: the foreign-key trap (FR-7). Drill 2: one slow query takes the whole service down (FR-6). Drill 3: payments queue behind a hot account (FR-2). Drill 4: the nightly check slows payments down (FR-9).
+
+#### 9.2.5 Hot accounts
+
+Almost every entry touches one or two bank accounts: a fee (`BANK:INCOME:FEES:PLN`) or the money from outside (`BANK:SETTLEMENT:PLN`). Each entry locks its accounts (§8.4.4). So all those entries wait in **one queue** for one row, however fast the database is.
+
+- **First, keep locks short** (§8.4.4): nothing slow happens while a row is locked.
+- **Then measure:** the concurrency test (AC-2.13) also reports how long entries wait for the lock of the fee account at 200 entries per second.
+- **Only if the wait breaks NFR-13: split the account.** `BANK:INCOME:FEES:PLN` becomes a group of, for example, 8 accounts (`BANK:INCOME:FEES:PLN:01` to `:08`). 8 queues instead of 1.
+  - The caller still sends `BANK:INCOME:FEES:PLN`. The ledger books the line on one of the 8, chosen from the entry id. Callers never know about the split.
+  - The balance of `BANK:INCOME:FEES:PLN` (FR-5) is the **sum** of the 8. Reports and FR-9 add them up too.
+  - This is a change request for the ledger (a new rule in FR-1 and FR-2), decided only after the measurement.
+- **Customer accounts are never split.** The overdraft check (BR-2.9) needs one balance in one row.
+
+#### 9.2.6 Growth: replica, retention, partitions
+
+- **Read replica (Phase 2).** FR-9 and later reports read every posting. They run on a read-only copy of the database, so payments never wait for them. Money decisions never read the replica (NFR-15).
+- **Idempotency keys are deleted after their time (Phase 2).** A key is kept for 35 days (A3). A job deletes older keys every night, in small batches, so it never locks the table for long.
+- **History is kept forever and stored in pieces (Phase 3).** `posting` and `journal_entry` are never deleted (G2). When `posting` reaches about 100 million rows, both are **partitioned** by month. A statement for this month reads one piece. Old months can move to cheaper storage.
+- **No cache in front of the ledger.** A balance is never cached (§8.4.2). If the app opens too often, the fix is in the app or in `account-service`, never a second copy of the balance (G4).
 
 ---
 
@@ -1865,17 +1973,20 @@ flowchart TD
 - Kafka (FR-10 waits for T33)
 - The compliance, KYC and reporting services and the gateway. They are planned (epic E6, §1.5). The ledger works without them.
 - Moving a customer from one market to another (CR-3)
+- A cache for balances or statements (never for balances, §9.2.6)
+- Partitioning (Phase 3, §9.2.6)
 
 ### 10.2 Assumptions
 
 - **A1** Phase 1 runs locally; the callers are tests and the Postman collection.
 - **A2** One currency per ledger account. A customer with PLN and EUR has two bank accounts, each with its own ledger accounts.
-- **A3** Idempotency keys are remembered forever in Phase 1. A retention limit can come later.
+- **A3** Idempotency keys are kept for **35 days**, then deleted (Phase 2 job, §9.2.6). A caller retries within minutes. After 30 days it never sends the same request again: it looks with `GET` (FR-7) instead. In Phase 1 nothing is deleted yet, but each key already stores its `created_at`.
 - **A4** The bank's own accounts (`BANK:...`) are created once at setup, e.g. by a database migration or a setup call.
 - **A5** One market has one cell, and one cell has one ledger database.
 - **A6** The home market of a customer is set once, at sign-up, from the country of residence that KYC has verified. After that it comes only from the market directory, never from a request. The ledger does not store it.
 - **A7** The supported currencies of a market are a short, reviewed list, read from the market profile.
 - **A8** A transfer between two cells uses one currency (BR-12.12).
+- **A9** The size and speed planning numbers in §9.2.1 come from the business plan (one market, year 3). The owner confirms them. If they change, §9.2 is checked again.
 
 ### 10.3 Open points (to decide later)
 
@@ -1885,6 +1996,8 @@ flowchart TD
 - How often the inter-cell positions are settled, and whether they are netted (CR-4).
 - The retention time of each market (BR-13.4).
 - Where the audit archive lives locally (an object store with a lock) and how it is checked.
+- The real planning numbers of the first market (A9).
+- The number of sub-accounts for a hot account, if the measurement shows that a split is needed (§9.2.5).
 
 ### 10.4 Future change requests (parked)
 
@@ -1909,6 +2022,7 @@ Phase 1 is **done** when:
 6. ☐ The app's database user can't UPDATE or DELETE entries or postings.
 7. ☐ Every design choice is explained in an ADR (ADR-002: ledger design, T24).
 8. ☐ The list of supported currencies is read from configuration, and `XXX`, `XAU` and `XYZ` are rejected (BR-1.4, AC-1.8).
+9. ☐ Every Phase 1 query in §9.2.3 shows its index in `EXPLAIN ANALYZE` on lab data, and meets NFR-13 (§9.2.4).
 
 ---
 
@@ -1923,6 +2037,7 @@ These are design decisions only the owner can make. Write the answers in your no
 5. JPA or plain SQL (jOOQ or `JdbcClient`) for this service? Why? (T17)
 6. Where does the list of supported currencies live, and what must happen to accounts that already use a currency that is removed from the list?
 7. Why must a transfer between two markets never be one database transaction? What does the caller do when the second cell says "no", and what does it do when the second cell only times out? Why are these two cases different?
+8. For each query in §9.2.3: why does it need exactly that index, with the columns in exactly that order? What would happen without it, with a billion postings?
 
 ---
 
@@ -1938,7 +2053,7 @@ These are design decisions only the owner can make. Write the answers in your no
    - start.spring.io: Maven, newest 4.1.x, Group `com.nostro`, Artifact `ledger-service`, Package `com.nostro.ledger`, Java 25, no dependencies yet.
    - Unzip into `~/nostro/ledger-service/`. Commit with a descriptive message.
 5. ☐ **First feature: FR-1 (create a ledger account).** It's the smallest, and every other FR needs accounts. Write a test for each AC-1.x first, then the code.
-6. ☐ **Then FR-2 to FR-7, one at a time**, in FR order. Each FR ends with its ACs green. Ask for a review before starting the next one.
+6. ☐ **Then FR-2 to FR-7, one at a time**, in FR order. Each FR ends with its ACs green, and each new query is proven on the lab data (§9.2.4). Ask for a review before starting the next one.
 7. ☐ **Phase 1 is done** when every box in §11 is ticked.
 8. ☐ **After Phase 1:** the market parts (FR-12, FR-13, §1.5) are built as epic E6. Read `docs/discussions/2026-12-13-multi-market-design.md` first.
 
@@ -1951,6 +2066,8 @@ These are design decisions only the owner can make. Write the answers in your no
 
 | Version | Date | Change |
 |---|---|---|
+| 2.2 | 2026-12-17 | **Size and speed** planned for the whole service (owner's request: query optimization across Nostro, as real requirements). New goal G8, two incident rows in §1.3, glossary terms (hot account, index, p95, partition, query plan, read replica). §9 split into §9.1 and the new §9.2: planning numbers (A9), every query and its index, how speed is proven on lab data, hot accounts, growth (replica, retention, partitions). NFR-13 to NFR-16. Incident drills 1 to 4 (§9.2.4) with postmortems. §8.4.3: the open points about the tables are decided (`position`, a copy of `created_at`, `balance_after`, one index). §8.4.4: keep locks short. §8.4.5: unique index on `reversed_entry_id` enforces BR-4.3. FR-9 runs on a replica. A3: keys kept 35 days. §10.1, §10.3, §11 item 9, §12 question 8, §13 step 6. |
+| 2.1 | 2026-12-15 | §8.3: `NOS1001` now has one `details` item instead of `[]` (owner's decision during LED-023). New body violations `UNREADABLE` (target `body`) and `WRONG_TYPE` (target `body:` + field path), both `NOS`, with fixed messages. The parser's text is never sent. Reason: the code alone did not say which field was wrong; good public APIs name the field, never the value. `NOS1002` (405) now sends the `Allow` header, as the HTTP standard requires (RFC 9110). |
 | 2.0 | 2026-12-13 | Nostro is now designed for **several markets** (owner's decision, discussion of 2026-12-13). New §1.5 (markets and cells), goals G6 and G7, two incident rows in §1.3, §2.8 (supported currencies), glossary terms, §3 (new actors), §4.4 (diagram of cells), Example 7 (transfer between two markets), FR-12 (one ledger per market), FR-13 (audit trail with a hash chain), changes in FR-1 (BR-1.4: the currency must be on the market's list, AC-1.8), FR-9 (audit chain check), FR-10 (BR-10.4: `marketCode` in events), §7, §8.2 (no market in a request), §8.3 (`LDG1001` text), NFR-9 to NFR-12, §10 (scope, assumptions A5 to A8, open points, CR-2 to CR-4), §11 (item 8), §12 (questions 6 and 7), §13 (step 8). The ledger itself stays market-agnostic. Review the same day: the market's currency list controls new accounts only (BR-1.4, BR-2.3); `BANK:INTERCELL` in the code convention; a market directory and the sign-up rule for the home market (A6); compliance runs in each cell; cross-cell rules BR-12.8 to BR-12.11 (undo only on a final "no", never on a timeout; keys derived from the transfer id; minimum data across cells; mirrored positions); AC-12.3 changed, AC-12.6 and AC-12.7 new; NFR-11 and question 7 made clearer. |
 | 1.9 | 2026-11-22 | §8.3, `LDG2003`: `details` has one item for each difference. If type and currency both differ, there are two items, `TYPE_DIFFERS` first, then `CURRENCY_DIFFERS` (owner's decision, LED-010). This replaces the "type wins, one item" rule of v1.8 and matches the `NOS1000` rule that `details` lists every problem. |
 | 1.8 | 2026-11-22 | §8.3: the top-level `message` is **removed** from `error` (four fields inside `error`: `status`, `code`, `category`, `details`). Reason (owner's decision, LED-010): the same text was written twice, in `error` and in `details`; `code` and `details` say everything; removing a field is cheap now and breaking later (§8.5). Examples and the content rules were changed. `LDG2003`: one `details` item only; if type and currency both differ, `TYPE_DIFFERS` wins (the type is checked first). |

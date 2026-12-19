@@ -6,7 +6,7 @@
 - **Assignee:** Ramin
 - **Reviewer:** Agshin
 - **Depends on:** LED-015, LED-016
-- **FRD:** FR-4, §8.4.6, example 6, mentor context §4 ("reverse once", `V5`)
+- **FRD:** FR-4, §8.4.6, example 6, §9.2.3 (unique index on `reversed_entry_id`)
 
 ## Story
 As back-office, I want to undo a wrong entry by a new entry that does the opposite, so that history stays and the balances become right.
@@ -28,5 +28,6 @@ As back-office, I want to undo a wrong entry by a new entry that does the opposi
 - [ ] AC-4.7 no reason: `400 VALIDATION_FAILED`.
 
 ## Notes for the developer
-- A `V5` migration enforces "reverse once" in the database (a unique value on `reversed_entry_id`). Why the database and not only Java?
+- A new migration adds a **unique** index on `journal_entry(reversed_entry_id)` (FRD §9.2.3). It does two jobs: it makes "reversed by #42" a fast lookup, and the database itself refuses a second reversal (BR-4.3). Why the database and not only Java?
+- Prove the lookup with `EXPLAIN ANALYZE` on the lab data (LED-037), plan in the PR.
 - Before coding: do FRD §13 step 1 on paper (the reversal of example 2, 3 lines).

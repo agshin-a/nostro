@@ -15,7 +15,7 @@ As the owner, I want one test run that proves Phase 1 matches the FRD, so that I
 - [ ] Examples 1–3 run as one integration test (real Postgres, Testcontainers) and give the balances in the §5 table.
 - [ ] Every AC-1.x to AC-7.x has at least one test.
 - [ ] AC-5.3: the stored balance equals the sum of postings for every account.
-- [ ] Every box in FRD §11 is ticked.
+- [ ] Every box in FRD §11 is ticked, including item 9: every Phase 1 query in FRD §9.2.3 is proven on lab data.
 - [ ] ADR for the ledger design is written (T24).
 
 ## Notes for the developer

@@ -35,16 +35,18 @@ Every ticket has `Assignee:` (builds it) and `Reviewer:` (the other person reads
 | | Agshin | Ramin |
 |---|---|---|
 | Hard core | LED-015 same key twice (idempotency) | LED-030, 031, 032 save the entry (transactions), LED-016 parallel requests (locks) |
-| Database | LED-017 immutable history (Flyway, trigger) | LED-018 reverse an entry |
+| Database | LED-017 immutable history (Flyway, trigger), LED-037 performance lab (indexes, query plans) | LED-018 reverse an entry, LED-016 hot account measurement; proves own queries on the lab (LED-020) |
 | Web / API | LED-013 entry checks, LED-019 statement, LED-007 `traceId`, LED-023 common errors | LED-012 key header, LED-020 get one entry |
-| Proof and docs | LED-021 Phase 1 proof, LED-022 README | none |
+| Proof and docs | LED-021 Phase 1 proof, LED-022 README | LED-036 API docs (OpenAPI) |
+| Incident drills (FRD §9.2.4) | Drill 2 salary-day outage (LED-019), drill 4 night job (FR-9, Phase 2) | Drill 1 foreign-key trap (LED-020), drill 3 hot fee account (LED-016) |
 | Tests (not counted) | LED-025, 027, 029 | LED-026, 028 |
 
 **Rules so both learn everything**
 1. **Cross review:** the other person reads every PR and asks questions.
 2. **Teach-back:** after each hard ticket, the author explains it in 10 minutes to the other (what it is for, what went wrong).
 3. **PR text:** every PR has "What I learned" in 3 lines.
-4. **Pair on LED-016** (parallel requests). It is the most important test in the project.
+4. **Postmortem:** each drill ends with one page (`docs/team/Postmortem-Template.md`); the other person reviews it.
+5. **Pair on LED-016** (parallel requests). It is the most important test in the project.
 
 **Waits:** Agshin's LED-013 waits for Ramin's LED-012. Ramin's LED-030 waits for Agshin's LED-013. Agshin's LED-027 waits for Ramin's LED-026. Ramin's LED-018 waits for Agshin's LED-015 and Ramin's LED-016.
 
@@ -58,9 +60,10 @@ One branch and one PR per ticket (`LED-012`, ...). Open the ticket file in `docs
 3. **LED-030**, **LED-031**, **LED-032**: save the entry (starts after Agshin merges LED-013; ask Agshin first).
 4. **LED-020**: get one entry.
 5. **LED-016** (with Agshin), then **LED-018**.
+6. **LED-036**: API docs from code with OpenAPI and Swagger UI (after Agshin merges LED-023; can be done while waiting for LED-013).
 
 ## Agshin's tickets, in order
-LED-025 (unit tests), LED-013 (after Ramin merges LED-012), LED-007, LED-023, LED-027 (after Ramin's LED-026), LED-029 (after LED-028; Agshin chooses the currency list), LED-015, LED-017, LED-019, LED-021, LED-022. NOS-001 and NOS-002 stay parked.
+LED-025 (unit tests), LED-023, LED-037 (performance lab, FRD §9.2), LED-013 (after Ramin merges LED-012), LED-007, LED-027 (after Ramin's LED-026), LED-029 (after LED-028; Agshin chooses the currency list), LED-015, LED-017, LED-019, LED-021, LED-022. NOS-001 and NOS-002 stay parked.
 
 ## Your first question to Ramin
 "Do you want to **learn** or to **build fast**?"

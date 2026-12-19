@@ -7,7 +7,7 @@
 - **Reviewer:** Agshin
 - **Priority:** Highest (the heart of the service)
 - **Depends on:** LED-013 (Agshin), LED-009
-- **FRD:** FR-2 Stage B, §4.2, §5 examples 1 and 2, §8.4.4
+- **FRD:** FR-2 Stage B, §4.2, §5 examples 1 and 2, §8.4.4, §8.4.3 (decided table changes), §9.2
 - **Part of:** LED-014 (split)
 
 ## Business requirement
@@ -63,3 +63,20 @@ Header `Location: /api/v1/journal-entries/{entryId}`.
 - Think: which exception rolls back by default, and which does not?
 - Concurrency is LED-016, but design the lock order now.
 - `POST /accounts` used insert-then-catch. Inside `@Transactional` that breaks in PostgreSQL (a failed statement aborts the transaction). Keep this in mind for the idempotency key (LED-015).
+
+## Size and speed (FRD §9.2)
+
+This ticket writes the postings, so it also adds the posting columns that later readers need. They must be filled **when the posting is written**. Adding them later would leave old rows empty.
+
+New migration (the next free `V` number; old files never change):
+
+| Column on `posting` | What it holds | Who reads it later |
+|---|---|---|
+| `position` | A number from a database sequence, growing with every posting | Statement order and cursor (LED-019) |
+| `created_at` | A copy of the entry's `created_at` | Statement date filter (LED-019) |
+| `balance_after` | The account's balance right after this posting | Statement "balance after" (LED-019) |
+
+- These are **copies** (denormalization). They are safe because a posting never changes (FR-3).
+- **Keep the lock short** (FRD §8.4.4): Stage A checks run before the transaction. Inside: lock, check, write, commit. Nothing else.
+- No new index here. The read tickets add the indexes they need (FRD §9.2.3).
+- **AC-30.1** The three columns are filled for every new posting; `balance_after` of the last posting of an account equals the account's stored balance.

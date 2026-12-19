@@ -54,6 +54,10 @@ Rules:
 
 - LED-010 FR-1: safe retry and conflict (merged 2026-12-08, PR #4)
 - LED-011 FR-5: get an account and its balance (merged 2026-12-08, PR #5; commit message was only `LED-011`, a lesson)
+- LED-025 Unit tests for the three request checks (merged 2026-12-15, PR #10)
+
+### 🔨 In progress
+- LED-023 Common request errors in the standard shape (Agshin, started 2026-12-15)
 
 ### 🔍 In review
 - LED-008 FR-1: check the create-account request (merged 2026-11-17, PR #3; tests in LED-024)
@@ -61,12 +65,14 @@ Rules:
 ### ⬜ To do, in the order we suggest
 3. LED-007 `traceId` on every answer (Agshin)
 6a. LED-024 FR-1: automated tests for the request checks (split on 2026-12-11 into LED-025 to LED-029)
-   - LED-025 Unit tests for the three request checks (Agshin)
+   - ~~LED-025 Unit tests for the three request checks (Agshin)~~ ✅ done
    - LED-026 Component tests: a bad request gets the right `400` (Ramin)
    - LED-027 Component tests: the good answers and the conflicts (Agshin)
    - LED-028 Fix: the right violation wins, and `currency` has a clear message (Ramin)
    - LED-029 Only supported currencies are accepted (Agshin; chooses the list first)
-6b. LED-023 Common request errors in the standard shape (broken JSON, wrong method, unknown URL, catch-all) (Agshin)
+6b. LED-023 Common request errors in the standard shape (broken JSON, wrong method, unknown URL, catch-all) (Agshin) → 🔨 in progress
+6c. LED-036 API docs from code with OpenAPI and Swagger UI (Ramin; after LED-023)
+6d. LED-037 Performance lab: realistic data, load tool, query proof (Agshin; FRD §9.2). Incident drills: 1 in LED-020 (Ramin), 2 in LED-019 (Agshin), 3 in LED-016 (Ramin), 4 with FR-9 in Phase 2 (Agshin)
 8. LED-012 `Idempotency-Key` header (Ramin)
 9. LED-013 FR-2: check the entry request (Stage A) (Agshin)
 10. LED-014 FR-2: save the entry in one transaction (Stage B) (split on 2026-12-12 into LED-030 to LED-032)

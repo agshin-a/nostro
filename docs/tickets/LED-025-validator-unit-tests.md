@@ -2,7 +2,7 @@
 
 - **Epic:** E1 Accounts (FR-1)
 - **Type:** Task
-- **Status:** ⬜ To do
+- **Status:** ✅ Done (merged 2026-12-15, PR #10)
 - **Assignee:** Agshin
 - **Reviewer:** Ramin
 - **Depends on:** LED-008 (merged)
