@@ -364,7 +364,7 @@ Normalization means: one fact lives in one place, and tables point to each other
 
 ### Denormalization, replica, sharding *(2026-11-02, to experience later)*
 
-Owner wants to live each one with a real case. Denormalization: LED-011 (stored balance column or sum of postings; FR-9 catches disagreement). Replica: the Postgres stage later (CloudNativePG). Sharding: probably theory only; the closest real case is the busy account `BANK:FEES`.
+Owner wants to live each one with a real case. Denormalization: NST-11 (stored balance column or sum of postings; FR-9 catches disagreement). Replica: the Postgres stage later (CloudNativePG). Sharding: probably theory only; the closest real case is the busy account `BANK:FEES`.
 
 ## Spring MVC: errors and the request path *(2026-11-05)*
 
@@ -390,7 +390,7 @@ Owner wants to live each one with a real case. Denormalization: LED-011 (stored 
 - **`@SpringBootApplication` scans only its own package and below.** A `@RestControllerAdvice` outside `com.nostro.ledger` is silently ignored.
 - **Record vs class:** a record is for data made once and only read (immutable, JSON works, `equals` by content). A class is for objects that change. A record's compact constructor can protect a field (for example `details` never `null`).
 - **Field names in JSON come from the Java names:** `timeStamp` becomes `"timeStamp"`, not `"timestamp"`.
-- **Packages:** the error classes live in `com.nostro.ledger.error`. The common classes must not import ledger classes, so they can move to a shared library later (NOS-001).
+- **Packages:** the error classes live in `com.nostro.ledger.error`. The common classes must not import ledger classes, so they can move to a shared library later (NST-38).
 
 ## Testing *(2026-11-09)*
 
@@ -468,7 +468,7 @@ Rule: **static and immutable is fine** (`static final String DEFAULT_CURRENCY = 
 - "Lombok works at compile time; Spring and validation work at run time with reflection."
 - "Cost of reflection: slower start-up, and native images (GraalVM) need extra hints."
 
-## `Optional` *(2026-11-22, learn its methods step by step in LED-010)*
+## `Optional` *(2026-11-22, learn its methods step by step in NST-10)*
 
 **Why we use it.** `findByCode(String code)` returns `Optional<Account>`, not `Account`. A search can find nothing. With a plain `Account` the "nothing" is `null`, and the caller can forget the check and get a `NullPointerException` later. `Optional` puts "maybe nothing" into the type, so the compiler and the reader both see it.
 
@@ -483,7 +483,7 @@ Rule: **static and immutable is fine** (`static final String DEFAULT_CURRENCY = 
 
 **Hidden points (interview):** `Optional` is for return types only, not for fields, not for method parameters. Never return `null` from a method whose type is `Optional`. Never call `get()` without a check.
 
-## Checked and unchecked exceptions, `throws` *(2026-11-22, LED-010)*
+## Checked and unchecked exceptions, `throws` *(2026-11-22, NST-10)*
 
 **The tree.** `Throwable` has two branches: `Error` (the JVM is broken: `OutOfMemoryError`; never catch) and `Exception`. Under `Exception`: **checked** = `Exception` and its children except `RuntimeException`; **unchecked** = `RuntimeException` and its children.
 
@@ -501,3 +501,69 @@ Rule: **static and immutable is fine** (`static final String DEFAULT_CURRENCY = 
 - When you catch one exception and throw another, pass the old one as the **cause** (`new X("text", ex)`), or the stack trace of the real problem is lost.
 - Do not catch `Exception` or `Throwable` broadly; catch the one you expect.
 - Do not use exceptions for normal flow when a simple `if` or an `Optional` does the job. Our duplicate-key catch is allowed because the database is the only safe judge of "first".
+
+## Testing validators *(2026-12-14, NST-25)*
+
+- **Simple validator** (`CurrencyValidator`): call `isValid(value, null)` directly. No Spring, no mock.
+- **Validator that needs `initialize` and a context** (`ValidEnumValidator`): run the real Bean Validation `Validator` on a tiny record that carries the annotation: `Validation.buildDefaultValidatorFactory().getValidator().validate(obj)`. It returns a `Set<ConstraintViolation>`: **empty = valid**. Picture: annotations are sticky notes; the `Validator` is the one who reads them and runs each check. In the app, `@Valid` asks Spring to do the same.
+- **Package-private method** (`isNegativeAllowedOnlyForBankAccount`): put the test in the **same package** (`src/test/java/.../dto`). No need to make it `public`.
+- **`@ParameterizedTest`** runs one test with many inputs: `@EnumSource(AccountType.class)`, `@ValueSource(strings = {...})`, `@NullSource` (no brackets). Never together with `@Test` (`ParameterResolutionException`).
+- **One row, one reason:** test `SAVINGS` (unknown) and `asset` (lower case) separately, not `Savings` (both at once).
+- **Weak test trap:** build the object from the parameter and validate **that** object, not a fixed value.
+
+## Exception handlers *(2026-12-15, NST-23, interview topic)*
+
+- `@ControllerAdvice` on a class = "help all controllers". `@ExceptionHandler(X.class)` on a method = "I build the answer when X flies out".
+- Some exceptions come from **Spring itself**, before the controller: broken JSON (`HttpMessageNotReadableException`), wrong method (`HttpRequestMethodNotSupportedException`), not JSON (`HttpMediaTypeNotSupportedException`), unknown URL (`NoResourceFoundException`). Spring still looks for a handler first.
+- **The closest match wins:** a handler for `Exception` only gets what no specific handler takes, so a catch-all is safe.
+- **The cause inside (envelope):** `HttpMessageNotReadableException` is only the envelope. `ex.getCause()` is the real reason from Jackson: `UnexpectedEndOfInputException` (broken JSON), `null` (no body), `InvalidFormatException` (wrong type, a child of `MismatchedInputException`). Check the **family** with `instanceof`. Spring Boot 4 uses Jackson 3: `tools.jackson...` imports.
+- **Never send the parser's text** to the caller: it shows Java class names and the caller's values.
+- **`405` must send `Allow`** (RFC 9110). `ex.getSupportedHttpMethods()` + `ResponseEntity...allow(...)`.
+- **No message for every code:** `NOS1002/1003/3001/4001` have `details: []`; the HTTP status and the code say everything, and the error table explains the code.
+
+## Logging *(2026-12-15)*
+
+- **Levels, top to bottom:** `ERROR` (a human must act), `WARN` (odd, the app coped), `INFO` (normal milestones), `DEBUG` (while hunting a bug), `TRACE`. The setting prints that level **and everything above it**; default `INFO`. Change it in `application.yml`, no code.
+- `@Slf4j` (Lombok) gives a field `log`. `log.error("Unexpected failure", ex)`: the exception goes **last**, with no `{}` for it, and prints the stack trace. If the only argument is an exception, `{}` stays empty and the stack trace is printed below.
+- Use `{}` placeholders, not `+`. Never log secrets or personal data. Log **or** throw, not both.
+- **The catch-all must log**, or a 500 leaves nothing to investigate. The answer stays short and safe; the log has the full story.
+- **Logs vs monitoring:** a log is the black box, read after the fact. Monitoring is the warning light: counts (e.g. "500s per minute") that send an alert. Later with Actuator.
+- A Docker container keeps the code it was built with: rebuild after every change. `docker logs --tail 30` shows only the last 30 lines; your line may be higher up.
+
+## Query speed *(2026-12-17, FRD §9.2, interview topic)*
+
+- **Index** = a sorted list of some columns with a pointer to each row. `Seq Scan` reads the whole table; `Index Scan` jumps. `UNIQUE` creates an index by itself.
+- **PostgreSQL does not index foreign keys by itself.** `posting.journal_entry_id` needs its own index.
+- **Keyset (cursor) paging, not `OFFSET`:** `OFFSET 100000` reads 100,000 rows and throws them away.
+- **Column order in an index matters:** `(account_id, created_at, position)` keeps one account's postings together and sorted by time.
+- Every index makes writes slower. Add one only for a query that exists.
+- Prove speed on **realistic data** with `EXPLAIN ANALYZE`; with 100 rows PostgreSQL may skip the index on purpose. `pg_stat_statements` shows which queries cost the most total time.
+- **Hot account:** a row that almost every transaction locks becomes a queue. Keep locks short; split only after measuring.
+- **One slow query can take the whole service down:** it holds the database connections, the pool runs empty, and even fast requests fail (cascading failure).
+- Money decisions read the **main** database, never a replica (a replica is a little behind).
+
+## Reading a request body: Spring and Jackson *(2026-12-18, NST-23, interview topic)*
+
+- **The path:** `DispatcherServlet` finds the controller method. For `@RequestBody`, Spring picks an `HttpMessageConverter` by the `Content-Type`; for JSON in Spring 7 (Spring Boot 4) it is `JacksonJsonHttpMessageConverter` (Jackson 3). Jackson works in two stages: **read the text** (is it valid JSON?) and **fill the Java object** (does each value fit its field type?).
+- **Broken JSON** fails the first stage: `UnexpectedEndOfInputException` (family `StreamReadException`). **A wrong type** (`"allowNegative": "yes"`) fails the second stage: `InvalidFormatException` (family `MismatchedInputException`). **No body:** no Jackson error at all, so the cause is `null`.
+- Spring wraps Jackson's exception in `HttpMessageNotReadableException` (the envelope; Jackson's exception is the letter inside). The controller method is never called.
+- **Jackson stops at the first problem.** One request gives one exception, so one `details` item; whichever problem comes first in the text wins.
+- **`@Valid` never runs** when the body can't be read: there is no object to check. That's why these cases answer `NOS1001`, never `NOS1000`.
+- `ex.getCause()` comes from Java itself (`Throwable`). `x instanceof Type name` is Java's pattern matching (Java 16): it checks the type and, if true, gives a ready variable `name` of that type, so no cast is needed. `null instanceof X` is `false`, never a `NullPointerException`.
+- `mismatch.getPath()` returns `List<JacksonException.Reference>`: one step per JSON level, like a folder path. `getPropertyName()` gives the field name. For a list step (`postings[1]`) `getPropertyName()` is `null` and `getIndex()` gives the position: handle that when entries are checked (NST-13).
+- **`Stream.toString()` doesn't print the items.** A stream is a pipeline (an instruction), not a list, so it prints its own class name and address (`ReferencePipeline$Head@3dc18938`). Turn each item into text with `map(...)` and glue them with `collect(Collectors.joining("."))`.
+
+## Tools, Git and Jira *(2026-12-18)*
+
+- `./mvnw` alone fails with "No goals have been specified": Maven needs a goal, for example `./mvnw test`. The app itself runs with `docker compose up --build` in `ledger-service`, and Docker Desktop must be running first.
+- **Jira links a branch, a commit or a PR only by the exact key:** `NST-23`, never `NST-023`. Branch name = the Jira key.
+- **Rebase onto a new `main`:** when another PR merges first, move your branch so it starts after those commits, as if you had started today. Fix the conflicts on your own machine, then push. Your PR then contains their code too.
+- `.github/pull_request_template.md` is the PR template: GitHub pastes it into every new PR description.
+- Bruno shows dark mode via Preferences (`Cmd + ,`) → Display → Theme.
+
+## Cards *(2026-12-18, see the discussion doc)*
+
+- Everything in detail (card payment life, ISO 8583, PCI DSS, processors like Pismo, the accounting, two-phase holds, the phase plan) is in `docs/discussions/2026-12-18-cards-and-card-processors.md`.
+- A card payment has three steps: **authorization** (seconds; the money is held), **clearing** (the final amount, a day or more later), **settlement** (banks pay each other once a day, minus the interchange).
+- A normal card payment is **declined** when the money isn't there (code `51`); nothing is held or booked. Only the rare "can't say no" cases (an offline payment, a tip above the hold, stand-in) may push a balance below 0 (FRD BR-8.9). That is a debt to collect, not an overdraft.
+- The ledger keeps **one record per hold** (FRD FR-8), so it can give back or take exactly one payment's money: the taxi, not "20 of the 60".

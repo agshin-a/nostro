@@ -640,6 +640,7 @@ public class OutgoingTransferWorkflowImpl implements OutgoingTransferWorkflow {
 - Nostro stores only the **card token**, the last 4 digits, the expiry month and year, and the card status.
 - Card controls (freeze, limits, allow online or contactless payments, merchant categories) go through the issuer's API. Authorisation webhooks create **HELD** postings in the ledger.
 - Result: your PCI scope shrinks to SAQ-A-like requirements.
+- **Update 2026-12-18 (proposal):** the detailed cards plan is in `docs/discussions/2026-12-18-cards-and-card-processors.md`: Pismo added as an example processor, two-phase holds in the ledger, a `card-processor-simulator` with a JSON face and an ISO 8583 face (jPOS) in its own PCI zone, and the build order by phase (epic E7).
 
 ### 8.6 Secure SDLC and operations
 
@@ -1030,7 +1031,7 @@ All vendors below offer **free sandboxes**, which suits a training project. Wrap
 | **AML screening** | ComplyAdvantage, Sumsub AML, Dow Jones | Screen at onboarding, then daily re-screening; screen payees on transfers |
 | **Transaction monitoring** | Hawk AI, Unit21, Feedzai | Kafka `ledger.entry-posted` feed → alerts → back-office cases |
 | **Fraud / device risk** | SEON, Sardine, Fingerprint | SDK signals at login and payment, combined into the risk activity in §7.3 |
-| **Card issuing and processing** | Enfuce (EU), Marqeta, Thredd | Issuing API, authorisation webhooks → ledger holds; secure display SDK |
+| **Card issuing and processing** | Enfuce (EU), Marqeta, Thredd, Pismo (Visa) | Issuing API, authorisation webhooks → ledger holds; secure display SDK |
 | **Payment networks** | A sponsor bank or provider (Banking Circle, ClearBank EU, a local PL bank) for SEPA/Elixir; a BLIK provider | ISO 20022 over mTLS, adapter per network |
 | **Open banking in** (account aggregation) | Tink, GoCardless Bank Account Data, Kontomatik (PL) | Consent flow → transactions feed the insights and affordability checks |
 | **Open banking out** (PSD2 obligations) | Your own API following PolishAPI / Berlin Group | Separate gateway, eIDAS certificates |

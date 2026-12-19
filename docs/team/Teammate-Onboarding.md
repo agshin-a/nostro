@@ -34,33 +34,36 @@ Every ticket has `Assignee:` (builds it) and `Reviewer:` (the other person reads
 
 | | Agshin | Ramin |
 |---|---|---|
-| Hard core | LED-015 same key twice (idempotency) | LED-030, 031, 032 save the entry (transactions), LED-016 parallel requests (locks) |
-| Database | LED-017 immutable history (Flyway, trigger) | LED-018 reverse an entry |
-| Web / API | LED-013 entry checks, LED-019 statement, LED-007 `traceId`, LED-023 common errors | LED-012 key header, LED-020 get one entry |
-| Proof and docs | LED-021 Phase 1 proof, LED-022 README | none |
-| Tests (not counted) | LED-025, 027, 029 | LED-026, 028 |
+| Hard core | NST-15 same key twice (idempotency) | NST-30, 031, 032 save the entry (transactions), NST-16 parallel requests (locks) |
+| Database | NST-17 immutable history (Flyway, trigger), NST-37 performance lab (indexes, query plans) | NST-18 reverse an entry, NST-16 hot account measurement; proves own queries on the lab (NST-20) |
+| Web / API | NST-13 entry checks, NST-19 statement, NST-7 `traceId`, NST-23 common errors | NST-12 key header, NST-20 get one entry |
+| Proof and docs | NST-21 Phase 1 proof, NST-22 README | NST-36 API docs (OpenAPI) |
+| Incident drills (FRD §9.2.4) | Drill 2 salary-day outage (NST-19), drill 4 night job (FR-9, Phase 2) | Drill 1 foreign-key trap (NST-20), drill 3 hot fee account (NST-16) |
+| Tests (not counted) | NST-25, 027, 029 | NST-26, 028 |
 
 **Rules so both learn everything**
 1. **Cross review:** the other person reads every PR and asks questions.
 2. **Teach-back:** after each hard ticket, the author explains it in 10 minutes to the other (what it is for, what went wrong).
 3. **PR text:** every PR has "What I learned" in 3 lines.
-4. **Pair on LED-016** (parallel requests). It is the most important test in the project.
+4. **Postmortem:** each drill ends with one page (`docs/team/Postmortem-Template.md`); the other person reviews it.
+5. **Pair on NST-16** (parallel requests). It is the most important test in the project.
 
-**Waits:** Agshin's LED-013 waits for Ramin's LED-012. Ramin's LED-030 waits for Agshin's LED-013. Agshin's LED-027 waits for Ramin's LED-026. Ramin's LED-018 waits for Agshin's LED-015 and Ramin's LED-016.
+**Waits:** Agshin's NST-13 waits for Ramin's NST-12. Ramin's NST-30 waits for Agshin's NST-13. Agshin's NST-27 waits for Ramin's NST-26. Ramin's NST-18 waits for Agshin's NST-15 and Ramin's NST-16.
 
-One ticket has one assignee. Do not start a ticket that has another assignee. LED-014 and LED-024 are only parent summaries; work on the children.
+One ticket has one assignee. Do not start a ticket that has another assignee. NST-14 and NST-24 are only parent summaries; work on the children.
 
 ## Ramin's tickets, in order
-One branch and one PR per ticket (`LED-012`, ...). Open the ticket file in `docs/tickets/` first.
+One branch and one PR per ticket (`NST-12`, ...). Open the ticket file in `docs/tickets/` first.
 
-1. **LED-012** `Idempotency-Key` header on a temporary `POST /journal-entries` (`204`). Small. Merge it fast: Agshin's LED-013 waits for it.
-2. **LED-026**, then **LED-028**: component tests for a bad request, and the two bugs they find.
-3. **LED-030**, **LED-031**, **LED-032**: save the entry (starts after Agshin merges LED-013; ask Agshin first).
-4. **LED-020**: get one entry.
-5. **LED-016** (with Agshin), then **LED-018**.
+1. **NST-12** `Idempotency-Key` header on a temporary `POST /journal-entries` (`204`). Small. Merge it fast: Agshin's NST-13 waits for it.
+2. **NST-26**, then **NST-28**: component tests for a bad request, and the two bugs they find.
+3. **NST-30**, **NST-31**, **NST-32**: save the entry (starts after Agshin merges NST-13; ask Agshin first).
+4. **NST-20**: get one entry.
+5. **NST-16** (with Agshin), then **NST-18**.
+6. **NST-36**: API docs from code with OpenAPI and Swagger UI (after Agshin merges NST-23; can be done while waiting for NST-13).
 
 ## Agshin's tickets, in order
-LED-025 (unit tests), LED-013 (after Ramin merges LED-012), LED-007, LED-023, LED-027 (after Ramin's LED-026), LED-029 (after LED-028; Agshin chooses the currency list), LED-015, LED-017, LED-019, LED-021, LED-022. NOS-001 and NOS-002 stay parked.
+NST-25 (unit tests), NST-23, NST-37 (performance lab, FRD §9.2), NST-13 (after Ramin merges NST-12), NST-7, NST-27 (after Ramin's NST-26), NST-29 (after NST-28; Agshin chooses the currency list), NST-15, NST-17, NST-19, NST-21, NST-22. NST-38 and NST-39 stay parked.
 
 ## Your first question to Ramin
 "Do you want to **learn** or to **build fast**?"
@@ -71,7 +74,7 @@ LED-025 (unit tests), LED-013 (after Ramin merges LED-012), LED-007, LED-023, LE
 ## Team rules (apply to both of you)
 - **Review and learning:** read `docs/team/Review-Guide.md`. After each ticket, add 1 to 3 facts to `docs/team/Knowledge-Log.md`, and read it before a hard ticket.
 - **Ticket first.** Change the FRD or the ticket (in its own small PR) before the code. New idea or bug during work: new ticket number, do not hide it inside the current one.
-- **One ticket, one branch, one PR.** Start from an up-to-date `main`. Commit message: `LED-NNN: what changed` (never only the number). Run `./mvnw test` green before a push (it also formats). Never push to `main`. The other person reviews the PR.
+- **One ticket, one branch, one PR.** Start from an up-to-date `main`. Commit message: `NST-N: what changed` (never only the number). Run `./mvnw test` green before a push (it also formats). Never push to `main`. The other person reviews the PR.
 - **Hot files** change in almost every ticket and cause conflicts: `GlobalExceptionHandler`, `ValidationMessages.properties`, `ErrorCode`, `docs/tickets/README.md`. Keep PRs small and `git rebase main` before you open one. Do not change the handler at the same time as the other person.
 - **Do not invent business rules.** If the FRD is silent, ask Agshin and write the answer into the FRD first.
 - **Notes:** section 8 of the mentor context is Agshin's log. Do not edit it. The teammate keeps their own file: `docs/mentor/notes-<name>.md`. Shared decisions go into section 4 of the mentor context or into `docs/discussions/`.
