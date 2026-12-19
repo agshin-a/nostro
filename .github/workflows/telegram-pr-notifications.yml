@@ -1,0 +1,82 @@
+# Sends pull request news to the "Nostro Jira" Telegram group:
+# opened, merged, closed, reviews and comments, with the person's GitHub name.
+# The bot token lives in the repository secret TELEGRAM_BOT_TOKEN, never in this file.
+
+name: Telegram PR notifications
+
+on:
+  pull_request:
+    types: [opened, reopened, closed]
+  pull_request_review:
+    types: [submitted]
+  pull_request_review_comment:
+    types: [created]
+  issue_comment:
+    types: [created]
+
+permissions: {}
+
+jobs:
+  notify:
+    # issue_comment also fires for plain issues; only pull request comments are sent.
+    if: github.event_name != 'issue_comment' || github.event.issue.pull_request
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send the message to Telegram
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: "-5040574638"
+          JIRA_URL: "https://aqsinaxmedli.atlassian.net/browse/"
+        # The event JSON is read with jq, so titles and comments are never run as shell code.
+        run: |
+          text=$(jq -r --arg event "$GITHUB_EVENT_NAME" --arg jira "$JIRA_URL" '
+            def pr: (.pull_request // .issue);
+            def who(user): "<b>" + (user.login | @html) + "</b>";
+            def link: "<a href=\"" + pr.html_url + "\">PR #" + (pr.number | tostring) + "</a> " + (pr.title | @html);
+            def short: if length > 300 then .[0:300] + "…" else . end;
+            def quote: "\n<i>" + ((. // "") | short | @html) + "</i>";
+            def jira:
+              [(pr.title + " " + (.pull_request.head.ref // "")) | scan("NST-[0-9]+")] as $keys
+              | if ($keys | length) > 0 then "\nJira: <a href=\"" + $jira + $keys[0] + "\">" + $keys[0] + "</a>" else "" end;
+
+            if $event == "pull_request" then
+              if .action == "closed" and .pull_request.merged then
+                "✅ " + who(.pull_request.merged_by) + " merged " + link + "\ninto " + .pull_request.base.ref + jira
+              elif .action == "closed" then
+                "⛔ " + who(.sender) + " closed " + link + " without merging" + jira
+              else
+                "🔀 " + who(.pull_request.user) + " opened " + link
+                + "\n" + .pull_request.head.ref + " → " + .pull_request.base.ref + jira
+              end
+            elif $event == "pull_request_review" then
+              if .review.state == "approved" then
+                "👍 " + who(.review.user) + " approved " + link + jira
+              elif .review.state == "changes_requested" then
+                "✋ " + who(.review.user) + " asked for changes on " + link + (.review.body | quote) + jira
+              elif (.review.body // "") != "" then
+                "💬 " + who(.review.user) + " reviewed " + link + (.review.body | quote) + jira
+              else
+                ""
+              end
+            elif $event == "pull_request_review_comment" then
+              "💬 " + who(.comment.user) + " commented on <code>" + (.comment.path | @html) + "</code> in " + link
+              + (.comment.body | quote) + jira
+            elif $event == "issue_comment" then
+              "💬 " + who(.comment.user) + " commented on " + link + (.comment.body | quote) + jira
+            else
+              ""
+            end
+          ' "$GITHUB_EVENT_PATH")
+
+          # A review with no text comes together with its line comments; those are sent instead.
+          if [ -z "$text" ]; then
+            echo "Nothing to send for this event."
+            exit 0
+          fi
+
+          jq -n --arg chat "$TELEGRAM_CHAT_ID" --arg text "$text" \
+            '{chat_id: $chat, text: $text, parse_mode: "HTML", disable_web_page_preview: true}' \
+            | curl --silent --show-error --fail-with-body \
+                -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+                -H "Content-Type: application/json" \
+                -d @-
