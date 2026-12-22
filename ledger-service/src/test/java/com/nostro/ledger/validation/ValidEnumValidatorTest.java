@@ -3,6 +3,7 @@ package com.nostro.ledger.validation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.nostro.ledger.model.enums.AccountType;
+import com.nostro.ledger.model.enums.BusinessType;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.BeforeEach;
@@ -14,6 +15,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 public class ValidEnumValidatorTest {
 
   record TypeHolder(@ValidEnum(enumClass = AccountType.class) String type) {}
+
+  record BusinessTypeHolder(
+      @ValidEnum(enumClass = BusinessType.class, exclude = "REVERSAL") String type) {}
 
   private Validator validator;
 
@@ -41,5 +45,12 @@ public class ValidEnumValidatorTest {
   void nullTypeIsValid(String type) {
     var violations = validator.validate(new TypeHolder(type));
     assertThat(violations).isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"REVERSAL"})
+  void unknownOrLowercaseBusinessTypeIsInvalid(String type) {
+    var violations = validator.validate(new BusinessTypeHolder(type));
+    assertThat(violations).hasSize(1);
   }
 }
