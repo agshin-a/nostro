@@ -7,13 +7,13 @@ import lombok.Getter;
 
 @Getter
 @Builder
-public class Balance {
+public class BalanceDto {
   private String value;
   private Currency currency;
 
-  public static Balance of(long minorUnits, Currency currency) {
+  public static BalanceDto of(long minorUnits, Currency currency) {
     int dec = currency.getDefaultFractionDigits();
     String finalResult = BigDecimal.valueOf(minorUnits, dec).toPlainString();
-    return Balance.builder().value(finalResult).currency(currency).build();
+    return BalanceDto.builder().value(finalResult).currency(currency).build();
   }
 }
