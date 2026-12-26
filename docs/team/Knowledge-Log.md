@@ -24,6 +24,24 @@ What Agshin and Ramin learned that is worth keeping. Read it before a hard ticke
 
 ## Entries
 
+### NST-30 · `@Transactional` does not lock what I read · Ramin · 2026-12-26
+**Fact:** `@Transactional` means all or nothing. It does not stop two payments from reading the same balance. `SELECT ... FOR UPDATE` does.
+**Why it matters:** both read 100, both write 60, and one change is lost (a lost update).
+**Where:** `AccountRepository.findByCodesForUpdate` (in progress). More: `docs/discussions/2026-12-26-optimistic-and-pessimistic-locking.md`.
+**Interview question:** "Does `@Transactional` alone prevent a lost update?"
+
+### NST-30 · Choose the row lock by what you write · Ramin · 2026-12-26
+**Fact:** read X and change X → `FOR UPDATE`. Read X and write Y → `FOR SHARE`. Only show X → no lock.
+**Why it matters:** with `FOR SHARE` on a balance, two payments both get the lock and then wait for each other: a deadlock.
+**Where:** the same discussion page, "Which row lock?".
+**Interview question:** "When would you use `FOR SHARE` and not `FOR UPDATE`?"
+
+### NST-30 · A request that waits for a lock keeps its connection · Ramin · 2026-12-26
+**Fact:** the pool has 10 connections by default, and a waiting request does not give its connection back.
+**Why it matters:** 1 payment holds the fee account, 9 wait, and then payments on other accounts wait too. Keep the transaction short.
+**Where:** the default of HikariCP (we set no pool size). See NST-16, drill 3.
+**Interview question:** "How can one locked row slow down requests that do not touch it?"
+
 ### NST-11 · Cache-Control for money · Agshin · 2026-12-08
 **Fact:** `GET /accounts/{code}` answers with `Cache-Control: no-store`.
 **Why it matters:** a proxy or browser must not keep an old balance. An old balance is a wrong balance.
