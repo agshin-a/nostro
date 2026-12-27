@@ -28,6 +28,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -206,6 +207,26 @@ public class GlobalExceptionHandler {
     List<ErrorDetail> details = new ArrayList<>();
 
     for (ParameterValidationResult result : ex.getParameterValidationResults()) {
+      if (result instanceof ParameterErrors errors) {
+        List<FieldError> fieldErrors = errors.getFieldErrors();
+
+        if (fieldErrors.stream().anyMatch(e -> Objects.equals(e.getCode(), "ValidCurrency"))) {
+          errorCode = ErrorCode.LDG1001;
+        }
+
+        Map<String, List<FieldError>> pilesByField =
+            fieldErrors.stream().collect(Collectors.groupingBy(FieldError::getField));
+
+        for (List<FieldError> pile : pilesByField.values()) {
+          FieldError best = bestError(pile);
+
+          details.add(
+              new ErrorDetail(
+                  "body:" + best.getField(), violationOf(best), best.getDefaultMessage()));
+        }
+        continue;
+      }
+
       RequestHeader header =
           result.getMethodParameter().getParameterAnnotation(RequestHeader.class);
 
