@@ -6,7 +6,7 @@ name: Telegram PR notifications
 
 on:
   pull_request:
-    types: [opened, reopened, closed]
+    types: [opened, reopened, synchronize, closed]
   pull_request_review:
     types: [submitted]
   pull_request_review_comment:
@@ -41,6 +41,7 @@ jobs:
               if .action == "closed" and .pull_request.merged then "merged"
               elif .action == "closed" then "closed without merging"
               elif .action == "reopened" then "reopened"
+              elif .action == "synchronize" then "pushed new commits to"
               else "created" end
             elif $event == "pull_request_review" then
               if .review.state == "approved" then "approved"
@@ -60,7 +61,7 @@ jobs:
           login=$(jq -r --arg event "$GITHUB_EVENT_NAME" '
             if $event == "pull_request" then
               if .action == "closed" and .pull_request.merged then .pull_request.merged_by.login
-              elif .action == "closed" then .sender.login
+              elif .action == "closed" or .action == "synchronize" then .sender.login
               else .pull_request.user.login end
             elif $event == "pull_request_review" then .review.user.login
             else .comment.user.login end
@@ -87,7 +88,8 @@ jobs:
             --arg target "$target" --arg jira "$jira_key" --arg comment "$comment" '
             def short: if length > 300 then .[0:300] + "…" else . end;
             ({ "merged": "✅", "created": "🔀", "reopened": "🔀", "approved": "👍",
-               "asked for changes on": "✋", "closed without merging": "⛔" }[$what] // "💬")
+               "asked for changes on": "✋", "closed without merging": "⛔",
+               "pushed new commits to": "⬆️" }[$what] // "💬")
             + " <b>" + ($name | @html) + "</b> " + $what
             + " <a href=\"" + $url + "\">PR #" + $number + "</a>"
             + (if $what == "merged" or $what == "created" then " into " + ($target | @html) else "" end)
