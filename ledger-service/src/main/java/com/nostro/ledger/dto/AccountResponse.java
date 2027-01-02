@@ -15,5 +15,7 @@ public class AccountResponse {
   private boolean allowNegative;
   private BalanceDto balance;
   private Currency currency;
+
   private Instant createdAt;
+
 }
