@@ -1401,7 +1401,7 @@ Every error has a **code** made of three letters and four digits, with no dash, 
 HTTP/1.1 422 Unprocessable Entity
 Content-Type: application/json
 
-{ "traceId": "4bf92f3577b34da6",
+{ "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "timestamp": "2026-11-01T10:15:00Z",
   "error": {
     "status": "422",
@@ -1524,7 +1524,7 @@ For the other codes, there is one item with this `target` and `violation`:
 A system error looks like this:
 
 ```json
-{ "traceId": "4bf92f3577b34da6",
+{ "traceId": "4bf92f3577b34da6a3ce929d0e0e4736",
   "timestamp": "2026-11-01T10:15:00Z",
   "error": {
     "status": "500",

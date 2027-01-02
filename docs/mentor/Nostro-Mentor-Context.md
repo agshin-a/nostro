@@ -195,6 +195,18 @@ The project folder is `~/nostro`. The Markdown files are in `~/nostro/docs/mento
 
 ## 8. Where we stopped (update at the end of each session)
 
+**Session of 2026-12-26/27 (NST-13 hand check done, two bugs fixed, In Review; NST-48 created)**
+
+- **Bug 1 fixed:** `"currency": "XYZ"` gave `500`: `isDecimalsMatchingCurrency()` called `Currency.getInstance("XYZ")`, which throws, and Bean Validation runs every check. Then the error target was the method name. Now a class-level `@ValidDecimals` + `DecimalsValidator` on `AmountDto`: unknown currency → `return true` ("not my check"); wrong decimals → `disableDefaultConstraintViolation()` + `addPropertyNode("value")`, so target `body:postings[0].amount.value` (FRD §8.3). Old `AmountDtoTest` deleted.
+- **Bug 2 fixed:** with `@NotBlank @Size` on the header, Spring uses method validation, so body errors arrive in `HandlerMethodValidationException` as `ParameterErrors`; `handleMethodValidations` skipped them (`continue`) → `400 NOS1000`, `details: []`. Now an `instanceof ParameterErrors` block first in the loop (copy of the body logic of `handleMethodArgument`). Found with the debugger (app from IntelliJ, not Docker).
+- **Hand check in Bruno:** XYZ (`LDG1001`, one detail), AC-2.3, 2.4 (`0.00`, `-5.00`), 2.5, 2.6, 2.14, 2.15 all pass; `journal_entry` count 0. Jira NST-13 shows In Review.
+- **Pushed on `NST-13`:** `249c915` (both fixes in one commit; name both in the PR text), `2092f67` Telegram message on new pushes (`synchronize`; works only after merge into `main`), `1d78889` simple-code rule + knowledge notes.
+- **NST-48** (Jira, unassigned, linked to NST-13, labels tech-debt/error-handling): tests for `DecimalsValidator` and the body path, plus one shared body-error method; do it before NST-28. Owner chose to defer the tests (board rule 6 broken on purpose).
+- **New required rule:** simple code for every AI and person (top of `CLAUDE.md`, rule 27, team rules, review guide).
+- **Taught** (Knowledge Notes): fail fast vs fail-safe; `anyMatch`/`allMatch`; the path from a failed check to the error answer (`FieldError` samples, piles, `bestError`); debugger Step Over/Into/Out.
+- **Next time, start here (ONE step):** finish the ticket file (status 🔍, 7 boxes ticked), write the PR text ("What I learned", both fixes, Telegram, NST-48), then Ramin's review and merge. **After that: start NST-7** (`traceId` on every answer; owner's choice, 2026-12-27). Its ticket file has 86 uncommitted changed lines: read them first.
+- **Still uncommitted (older):** FRD, blueprint, learning tasks, NST-7/23/38 ticket md, `docs/adr/`.
+
 **Session of 2026-12-21/22 (NST-13 code + unit tests pushed, PR #1 open)**
 
 - **NST-13 code** (FR-2 request checks, BR-2.1 to BR-2.6) is on branch `NST-13`, PR #1 on the public repo `agshin-a/nostro`. Request DTOs `JournalEntryRequest`, `PostingsDto`, `AmountDto` (decimals check `isDecimalsMatchingCurrency`), `@ValidEnum(exclude = "REVERSAL")`, balance per currency in `JournalEntryPostingService` → `DebitIsNotEqualToCreditException` → `422 LDG1002`. Controller returns `204` for now (NST-30 brings the save and `201`).
