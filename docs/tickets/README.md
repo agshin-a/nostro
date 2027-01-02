@@ -78,6 +78,7 @@ Rules:
 6d. NST-37 Performance lab: realistic data, load tool, query proof (Agshin; FRD §9.2). Incident drills: 1 in NST-20 (Ramin), 2 in NST-19 (Agshin), 3 in NST-16 (Ramin), 4 with FR-9 in Phase 2 (Agshin)
 8. NST-12 `Idempotency-Key` header (Ramin)
 9. NST-13 FR-2: check the entry request (Stage A) (Agshin)
+   - NST-49 Refuse an entry with the same account on both sides (follow-up of NST-13, created 2027-01-02; assignee open)
 10. NST-14 FR-2: save the entry in one transaction (Stage B) (split on 2026-12-12 into NST-30 to NST-32)
    - NST-30 Save the entry in one transaction, good path (Ramin)
    - NST-31 The accounts must exist and match the currency (Ramin)

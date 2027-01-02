@@ -51,7 +51,7 @@ Content-Type: application/json
     "details": [
       { "target": "body",
         "violation": "UNREADABLE",
-        "message": "The body is not valid JSON." } ] } }
+        "message": "The body is not plnWithTwoDecimalsIsValid JSON." } ] } }
 ```
 
 `traceId` stays a placeholder until NST-7.

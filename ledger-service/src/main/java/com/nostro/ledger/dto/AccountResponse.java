@@ -13,7 +13,7 @@ public class AccountResponse {
   private AccountType type;
   private String normalSide;
   private boolean allowNegative;
-  private Balance balance;
+  private BalanceDto balance;
   private Currency currency;
   private Instant createdAt;
 }

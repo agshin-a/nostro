@@ -11,6 +11,7 @@ import com.nostro.ledger.error.ErrorDetail;
 import com.nostro.ledger.error.ErrorResponse;
 import com.nostro.ledger.error.exceptions.AccountCodeConflictException;
 import com.nostro.ledger.error.exceptions.AccountNotFoundException;
+import com.nostro.ledger.error.exceptions.DebitIsNotEqualToCreditException;
 import jakarta.validation.ConstraintViolation;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
@@ -173,23 +175,6 @@ public class GlobalExceptionHandler {
     return errorAnswer(errorCode, Collections.emptyList());
   }
 
-  private ResponseEntity<ErrorResponse> errorAnswer(
-      ErrorCode errorCode, List<ErrorDetail> details) {
-    return ResponseEntity.status(errorCode.getStatus())
-        .body(
-            ErrorResponse.builder()
-                .traceId("placeHolder")
-                .timestamp(Instant.now())
-                .error(
-                    ErrorBody.builder()
-                        .status(String.valueOf(errorCode.getStatus()))
-                        .code(errorCode)
-                        .category(errorCode.getCategory())
-                        .details(details)
-                        .build())
-                .build());
-  }
-
   @ExceptionHandler(MissingRequestHeaderException.class)
   public ResponseEntity<ErrorResponse> handleMissingHeader(MissingRequestHeaderException ex) {
     ErrorCode errorCode = ErrorCode.NOS1000;
@@ -222,6 +207,26 @@ public class GlobalExceptionHandler {
     List<ErrorDetail> details = new ArrayList<>();
 
     for (ParameterValidationResult result : ex.getParameterValidationResults()) {
+      if (result instanceof ParameterErrors errors) {
+        List<FieldError> fieldErrors = errors.getFieldErrors();
+
+        if (fieldErrors.stream().anyMatch(e -> Objects.equals(e.getCode(), "ValidCurrency"))) {
+          errorCode = ErrorCode.LDG1001;
+        }
+
+        Map<String, List<FieldError>> pilesByField =
+            fieldErrors.stream().collect(Collectors.groupingBy(FieldError::getField));
+
+        for (List<FieldError> pile : pilesByField.values()) {
+          FieldError best = bestError(pile);
+
+          details.add(
+              new ErrorDetail(
+                  "body:" + best.getField(), violationOf(best), best.getDefaultMessage()));
+        }
+        continue;
+      }
+
       RequestHeader header =
           result.getMethodParameter().getParameterAnnotation(RequestHeader.class);
 
@@ -243,5 +248,35 @@ public class GlobalExceptionHandler {
     }
 
     return errorAnswer(errorCode, details);
+  }
+
+  @ExceptionHandler(DebitIsNotEqualToCreditException.class)
+  public ResponseEntity<ErrorResponse> handleDebitIsNotEqualToCredit(
+      DebitIsNotEqualToCreditException ex) {
+    ErrorCode errorCode = ErrorCode.LDG1002;
+    List<ErrorDetail> details =
+        List.of(
+            new ErrorDetail(
+                ex.getTarget(),
+                DEBIT_NOT_EQUAL_CREDIT,
+                ResourceBundle.getBundle("ValidationMessages").getString(DEBIT_NOT_EQUAL_CREDIT)));
+    return errorAnswer(errorCode, details);
+  }
+
+  private ResponseEntity<ErrorResponse> errorAnswer(
+      ErrorCode errorCode, List<ErrorDetail> details) {
+    return ResponseEntity.status(errorCode.getStatus())
+        .body(
+            ErrorResponse.builder()
+                .traceId("placeHolder")
+                .timestamp(Instant.now())
+                .error(
+                    ErrorBody.builder()
+                        .status(String.valueOf(errorCode.getStatus()))
+                        .code(errorCode)
+                        .category(errorCode.getCategory())
+                        .details(details)
+                        .build())
+                .build());
   }
 }

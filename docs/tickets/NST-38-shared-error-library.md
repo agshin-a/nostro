@@ -15,6 +15,7 @@ With one service we cannot yet see what is really common. A library needs a home
 
 ## Scope
 - In: the error records, the common `NOS` codes, the error handler for the web errors every service has; how services add it.
+- Candidate (2026-12-22): the money checks every money service must do the same way. First one: `isDecimalsMatchingCurrency` from `AmountDto` (NST-13), because `payment-service` must refuse `"12.345"` PLN exactly like the ledger. See ADR-011 (proposed).
 - Out: ledger-only codes (`LDG...`); they stay in `ledger-service`.
 
 ## Acceptance criteria

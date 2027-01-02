@@ -8,9 +8,10 @@ Goal: **both of us understand all the code.** Not to find faults.
 2. **Ask one "why".** About a choice, not about style.
 3. **Try to break it.** Change one input or break one line, run the tests.
 
-## Check these 5 things
+## Check these 6 things
 
 - The code does what the ticket and the FRD say.
+- The code is simple: you read each method top to bottom in one go, without the debugger. Robust, not clever.
 - Every rule has a test, and the test can really fail.
 - Errors use the standard shape. No `500` for a bad input.
 - Money is a whole number. A failure never leaves half-written data.

@@ -1241,7 +1241,7 @@ Why the slower speed doesn't hurt us: it is because Nostro is not that much big 
 - **Investigate:** SLF4J vs Logback; log levels and when to use each; Spring Boot's built-in **structured logging** (JSON, ECS or Logstash format); MDC; Actuator endpoints (`health`, `info`, `metrics`, `loggers`) and how to expose them safely.
 - **Do:**
   1. Switch to JSON structured logs in every profile except `local`.
-  2. Add a filter that reads or generates an `X-Correlation-Id`, puts it in the MDC and returns it in the response.
+  2. Add a filter that reads the W3C `traceparent` or generates a trace ID, puts it in the MDC as `traceId` and returns it in `X-Trace-Id` (NST-7).
   3. Mask IBANs in logs (`PL61****1287`), at the logger level, not by remembering at every call site.
   4. Change a package's log level at runtime through `/actuator/loggers`.
 - **Self-check:**

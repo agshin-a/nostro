@@ -72,6 +72,7 @@ NST-25 (unit tests), NST-23, NST-37 (performance lab, FRD §9.2), NST-13 (after 
 - Ask once, then remember the answer in Ramin's own notes file.
 
 ## Team rules (apply to both of you)
+- **Simple code (required, for you and your AI).** Nostro must be robust, scalable and resilient, but the code stays clean, simple and easy to read. Robust never means complex. The full rule is at the top of `CLAUDE.md`, and reviews check it.
 - **Review and learning:** read `docs/team/Review-Guide.md`. After each ticket, add 1 to 3 facts to `docs/team/Knowledge-Log.md`, and read it before a hard ticket.
 - **Ticket first.** Change the FRD or the ticket (in its own small PR) before the code. New idea or bug during work: new ticket number, do not hide it inside the current one.
 - **One ticket, one branch, one PR.** Start from an up-to-date `main`. Commit message: `NST-N: what changed` (never only the number). Run `./mvnw test` green before a push (it also formats). Never push to `main`. The other person reviews the PR.

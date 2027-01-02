@@ -347,7 +347,7 @@ record AccountOpened(AccountId accountId, CustomerId customerId, Currency curren
 - Amounts on the wire: `{"value": "350.00", "currency": "PLN"}`. The value is a **string** so JavaScript never rounds it through floating point.
 - Pagination: cursor-based for transaction history (so results stay stable while new transactions arrive), page-based for small lists.
 - Dates and times: ISO 8601 in UTC; the client displays local time.
-- Every request carries a W3C `traceparent` header; every response returns `X-Request-Id`.
+- Every request carries a W3C `traceparent` header; every response returns the trace-id part in `X-Trace-Id` (NST-7).
 
 ---
 

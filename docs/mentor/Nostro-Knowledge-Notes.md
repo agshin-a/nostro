@@ -405,7 +405,7 @@ One-line difference: a stub **feeds** the code under test; a mock **watches** it
 
 In Mockito both come from `@Mock`: `when(...).thenReturn(...)` uses it as a stub, `verify(...)` uses it as a mock. Other doubles: a **fake** is a small working copy (an in-memory list instead of a database); a **spy** is a real object that also records calls.
 
-Rules: never fake the class you are testing; do not fake simple value classes (`Account`, `Balance`); use `verify` only for an effect the code must cause but does not return (saving). Too many `verify` calls make tests break when code moves inside.
+Rules: never fake the class you are testing; do not fake simple value classes (`Account`, `BalanceDto`); use `verify` only for an effect the code must cause but does not return (saving). Too many `verify` calls make tests break when code moves inside.
 
 Our case: in `AccountServiceTest`, `AccountService` is real and `AccountRepository` is a Mockito double. `save` returns `void`, so no stub is needed; one `verify` checks the account was saved.
 
@@ -567,3 +567,92 @@ Rule: **static and immutable is fine** (`static final String DEFAULT_CURRENCY = 
 - A card payment has three steps: **authorization** (seconds; the money is held), **clearing** (the final amount, a day or more later), **settlement** (banks pay each other once a day, minus the interchange).
 - A normal card payment is **declined** when the money isn't there (code `51`); nothing is held or booked. Only the rare "can't say no" cases (an offline payment, a tip above the hold, stand-in) may push a balance below 0 (FRD BR-8.9). That is a debt to collect, not an overdraft.
 - The ledger keeps **one record per hold** (FRD FR-8), so it can give back or take exactly one payment's money: the taxi, not "20 of the 60".
+
+## Checking a journal entry *(2026-12-21, NST-13, interview topic)*
+
+- **`@Valid` goes one level deeper, never more by itself.** `@Valid` on the controller checks only the fields of `JournalEntryRequest`. To check each `PostingsDto` and its `AmountDto`, put `@Valid` on `postings` and on `amount` too. Without it, `"12.345"` passes silently.
+- **`@NotBlank` is only for text**; on an object or a list use `@NotNull`. `@NotBlank` on `AmountDto` fails at runtime (`UnexpectedTypeException`, so `500`) as soon as Bean Validation reaches it. Each annotation answers one question; their order doesn't matter.
+- **`@Size` and `@PastOrPresent` let `null` pass**, so a required field also needs `@NotNull`.
+- **A field checked by `@ValidEnum` must be `String`.** With the enum type, Jackson converts first and an unknown value answers `NOS1001 WRONG_TYPE`, not `NOS1000 NOT_ONE_OF`.
+- **An annotation option is a method in the `@interface`** (`String[] exclude() default {};`). The validator reads it itself in `initialize(...)`, as it reads `enumClass()`. `default {}` keeps old users working.
+- **`@AssertTrue` runs only on getter-style methods** (`isX()` / `getX()`): `isDecimalsMatchingCurrency()`. A rule that must answer `422` (BR-2.4) is not a Bean Validation rule: Bean Validation always ends in `400`. It goes in the service and throws its own exception, and a handler gives `422 LDG1002`.
+- **Decimals of a currency:** `Currency.getInstance("PLN").getDefaultFractionDigits()` gives `2`; `new BigDecimal("12.345").scale()` gives `3`.
+- **Streams:** `.filter` keeps or drops whole items; `.map` swaps each item for one part of it (after `.map(PostingsDto::side)` the amount is gone). `BigDecimal::new` is short for `v -> new BigDecimal(v)` (a constructor reference). Nothing runs until a terminal operation (`toList()`, `reduce(...)`); `toString()` on a stream doesn't run it.
+- **Money sums:** `.reduce(BigDecimal.ZERO, BigDecimal::add)`. `.sum()` exists only for `int`/`long`/`double`, and `double` is forbidden for money (NFR-2).
+- **Compare `BigDecimal` with `compareTo(...) != 0`, never `!=`.** `!=` compares objects, not values. (`equals` also compares the scale: `30.0` vs `30.00` is `false`.)
+- **Balanced per currency:** list the currencies (`distinct().toList()`), then a loop: per currency, sum D and sum C with a two-part filter (`side && currency`), and throw with that currency.
+- **Allowed lists (currencies, limits) are read locally, never by an API call on every request.** Decided in the multi-market design (idea 3): the **currency list stays static config**, `application.yml` now (NST-29), one profile per market (NST-33). **Limits** that change often go to a table with `valid_from` plus a Caffeine cache refreshed every few minutes (NST-41). A cache answers from memory; a change shows up after the next refresh. A remote call per request would stop the ledger whenever the other service is down (two services at 99.9% each give about 99.8% together).
+- **Two kinds of "currency" in other services:** the ISO code itself (code, decimals) comes from the language library in every service (`java.util.Currency` in Java, `Intl.NumberFormat` in Node.js), so there is nothing to share. The market's **allowed list** is one business fact: it lives in the cell's market profile, and every service in the cell that needs it reads the same file at startup (on k3s: one ConfigMap per cell).
+
+## Fail fast vs fail-safe *(2026-12-26, NST-13, interview topic)*
+
+- **Fail fast (the rule):** when something is wrong, stop at once, at the first place you can notice it, with a clear error. Don't carry bad data further. The error then shows up close to its cause. In Nostro: Bean Validation refuses `"12.345"` PLN at the door with `400`; `setScale(..., RoundingMode.UNNECESSARY)` throws instead of rounding money; `Objects.requireNonNull(x)` stops a `null` at the top of a method.
+- **Fail-fast iterator** (`ArrayList`, `HashMap`): if the collection changes while you loop over it, the next step throws `ConcurrentModificationException`.
+- **Fail-safe iterator** (`CopyOnWriteArrayList`, `ConcurrentHashMap`): no exception. It loops over a copy or a snapshot, so it may not see the change.
+- **Bean Validation is not fail fast, on purpose.** It runs every check on the object and collects all failures, so the caller can fix everything in one go. The checks don't know about each other: `@AssertTrue isDecimalsMatchingCurrency()` still runs after `@ValidCurrency` has refused `XYZ`. `Currency.getInstance("XYZ")` throws `IllegalArgumentException`, Hibernate Validator wraps it in `ValidationException`, and the caller gets `500`. So each check handles bad input itself: the decimals check returns `true` for an unknown currency ("not my check"), and `@ValidCurrency` reports the real error.
+- **`hibernate.validator.fail_fast`** stops at the first failed check. Not used: the caller would see one error at a time, and the order of checks isn't guaranteed, so the crash can still happen.
+- **`anyMatch` vs `allMatch`:** `anyMatch` = at least one item matches (right for "is this code a known currency?"); `allMatch` = every item matches (always `false` against ~300 currencies). On an empty list `anyMatch` is `false` and `allMatch` is `true`.
+
+## From a failed check to the error answer *(2026-12-27, NST-13, interview topic)*
+
+**The path:** an annotation fails → Hibernate Validator makes a `ConstraintViolation` → Spring turns it into a `FieldError` → Spring throws one of two exceptions → `GlobalExceptionHandler` makes one pile per field, picks one error per pile, and writes one `ErrorDetail` per field.
+
+**Sample 1: one field fails two checks.** `POST /api/v1/accounts` with `"code": ""`. Hibernate runs every annotation on `code`:
+
+```java
+@NotBlank(message = "{REQUIRED}")                                // "" is blank → fails
+@Pattern(message = "{INVALID_FORMAT}", regexp = "[A-Z0-9:_-]+")  // "" has no character, "+" needs 1 → fails
+@Size(message = "{TOO_LONG}", max = 100)                         // length 0 ≤ 100 → passes
+String code
+```
+
+Spring's flat list of errors:
+
+```
+FieldError(field = "code", code = "NotBlank", template = "{REQUIRED}")
+FieldError(field = "code", code = "Pattern",  template = "{INVALID_FORMAT}")
+```
+
+- `field`: `getField()`. In a nested body it is a path: `postings[0].amount.currency`.
+- `code`: `getCode()`, the annotation's name without `@`. The handler looks for `"ValidCurrency"` to answer `LDG1001`.
+- `template`: the annotation's `message`. It is not a getter of `FieldError`: Spring keeps the original `ConstraintViolation` inside, and `violationOf(err)` reads `err.unwrap(ConstraintViolation.class).getMessageTemplate()` and drops the `{ }` → `REQUIRED`.
+- The text for the caller: `getDefaultMessage()` → `A value is required.` (from `ValidationMessages.properties`).
+
+Piles, with `groupingBy(FieldError::getField)`:
+
+```
+"code" → [ FieldError {REQUIRED}, FieldError {INVALID_FORMAT} ]
+```
+
+`bestError(pile)` uses `VIOLATION_PRIORITY = [REQUIRED, TOO_LONG, INVALID_FORMAT]`: `indexOf` gives the position, and the lowest wins → `REQUIRED`. Hibernate keeps violations in a `Set`, so the order inside a pile is not fixed; the winner is the same. The answer has one detail: `body:code`, `REQUIRED`, `A value is required.`
+Known bug (NST-28): a word that is not in the list gets `indexOf` = `-1` and beats `REQUIRED`.
+
+**Sample 2: a nested body.** `POST /api/v1/journal-entries`, posting 0 with currency `XYZ`, posting 1 with side `X`:
+
+```
+FieldError(field = "postings[0].amount.currency", code = "ValidCurrency", template = "{UNKNOWN_VALUE}")
+FieldError(field = "postings[1].side",            code = "ValidEnum",     template = "{NOT_ONE_OF}")
+```
+
+Two fields, two piles, two details. A `ValidCurrency` error makes the code `LDG1001`:
+
+```json
+"code": "LDG1001",
+"details": [
+  { "target": "body:postings[0].amount.currency", "violation": "UNKNOWN_VALUE", "message": "The value is not one of the allowed values." },
+  { "target": "body:postings[1].side", "violation": "NOT_ONE_OF", "message": "The value must be one of: [C, D]." }
+]
+```
+
+The order of `details` is not promised (a `Set`, then a `HashMap`).
+
+**Two exceptions, the same job.** Spring chooses per controller method:
+- **`MethodArgumentNotValidException`:** the method has only `@Valid @RequestBody` (`createAccount`). Body errors only: `ex.getFieldErrors()`. Handled by `handleMethodArgument`.
+- **`HandlerMethodValidationException`:** the method has a check directly on a parameter (`@NotBlank @Size` on the `Idempotency-Key` header). Spring then checks all parameters at once (method validation). `ex.getParameterValidationResults()` holds one box per failed parameter:
+  - header: a `ParameterValidationResult`, errors in `getResolvableErrors()`
+  - body: a `ParameterErrors` (a child of `ParameterValidationResult`), errors in `getFieldErrors()`, the same `FieldError`s as above
+- Handled by `handleMethodValidations`. Check `result instanceof ParameterErrors` **first**: the header code skips every box without `@RequestHeader`, so a body box that reaches it is lost. That is the NST-13 bug: the answer is `400 NOS1000` with `details: []`.
+
+**See it in the debugger:** run the app from IntelliJ with Debug (not in Docker), put a breakpoint on the first line of the handler, send the request, then open `ex` → `validationResult` → `parameterValidationResults` → `0` → `errors`.
+
+Why a check must not crash when another check already refused the value: see "Fail fast vs fail-safe" above.
