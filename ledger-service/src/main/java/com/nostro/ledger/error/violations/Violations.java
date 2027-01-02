@@ -12,4 +12,5 @@ public final class Violations {
   public static final String WRONG_TYPE = "WRONG_TYPE";
   public static final String REQUIRED = "REQUIRED";
   public static final String TOO_LONG = "TOO_LONG";
+  public static final String DEBIT_NOT_EQUAL_CREDIT = "DEBIT_NOT_EQUAL_CREDIT";
 }

@@ -11,5 +11,5 @@ public record GetAccountResponse(
     AccountType type,
     String normalSide,
     Currency currency,
-    Balance balance,
+    BalanceDto balance,
     Instant readAt) {}

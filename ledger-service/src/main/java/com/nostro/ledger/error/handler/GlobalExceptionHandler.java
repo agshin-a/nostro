@@ -11,6 +11,7 @@ import com.nostro.ledger.error.ErrorDetail;
 import com.nostro.ledger.error.ErrorResponse;
 import com.nostro.ledger.error.exceptions.AccountCodeConflictException;
 import com.nostro.ledger.error.exceptions.AccountNotFoundException;
+import com.nostro.ledger.error.exceptions.DebitIsNotEqualToCreditException;
 import jakarta.validation.ConstraintViolation;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -173,23 +174,6 @@ public class GlobalExceptionHandler {
     return errorAnswer(errorCode, Collections.emptyList());
   }
 
-  private ResponseEntity<ErrorResponse> errorAnswer(
-      ErrorCode errorCode, List<ErrorDetail> details) {
-    return ResponseEntity.status(errorCode.getStatus())
-        .body(
-            ErrorResponse.builder()
-                .traceId("placeHolder")
-                .timestamp(Instant.now())
-                .error(
-                    ErrorBody.builder()
-                        .status(String.valueOf(errorCode.getStatus()))
-                        .code(errorCode)
-                        .category(errorCode.getCategory())
-                        .details(details)
-                        .build())
-                .build());
-  }
-
   @ExceptionHandler(MissingRequestHeaderException.class)
   public ResponseEntity<ErrorResponse> handleMissingHeader(MissingRequestHeaderException ex) {
     ErrorCode errorCode = ErrorCode.NOS1000;
@@ -243,5 +227,35 @@ public class GlobalExceptionHandler {
     }
 
     return errorAnswer(errorCode, details);
+  }
+
+  @ExceptionHandler(DebitIsNotEqualToCreditException.class)
+  public ResponseEntity<ErrorResponse> handleDebitIsNotEqualToCredit(
+      DebitIsNotEqualToCreditException ex) {
+    ErrorCode errorCode = ErrorCode.LDG1002;
+    List<ErrorDetail> details =
+        List.of(
+            new ErrorDetail(
+                ex.getTarget(),
+                DEBIT_NOT_EQUAL_CREDIT,
+                ResourceBundle.getBundle("ValidationMessages").getString(DEBIT_NOT_EQUAL_CREDIT)));
+    return errorAnswer(errorCode, details);
+  }
+
+  private ResponseEntity<ErrorResponse> errorAnswer(
+      ErrorCode errorCode, List<ErrorDetail> details) {
+    return ResponseEntity.status(errorCode.getStatus())
+        .body(
+            ErrorResponse.builder()
+                .traceId("placeHolder")
+                .timestamp(Instant.now())
+                .error(
+                    ErrorBody.builder()
+                        .status(String.valueOf(errorCode.getStatus()))
+                        .code(errorCode)
+                        .category(errorCode.getCategory())
+                        .details(details)
+                        .build())
+                .build());
   }
 }

@@ -1,9 +1,14 @@
 package com.nostro.ledger.repository;
 
 import com.nostro.ledger.model.Account;
+
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+
 import lombok.RequiredArgsConstructor;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -37,5 +42,34 @@ public class AccountRepository {
         .param("code", code)
         .query(Account.class)
         .optional();
+  }
+
+  public List<Account> findByCodesForUpdate(List<String> codes) {
+
+    return jdbcClient
+        .sql(
+"""
+        SELECT * FROM account
+        WHERE code IN (:codes)
+        ORDER BY code ASC
+        FOR UPDATE
+""")
+        .param("codes", codes)
+        .query(Account.class)
+        .list();
+  }
+
+  public long updateBalance(UUID accountId, long balanceChange){
+      return jdbcClient
+          .sql("""
+        UPDATE account
+        SET balance = balance+ :balanceChange
+        WHERE account_id = :accountId
+        RETURNING balance
+""")
+          .param("accountId", accountId)
+          .param("balanceChange",balanceChange)
+          .query(Long.class)
+          .single();
   }
 }

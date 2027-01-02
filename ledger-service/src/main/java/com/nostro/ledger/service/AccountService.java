@@ -4,7 +4,7 @@ import static com.nostro.ledger.error.ErrorMessages.ACCOUNT_MISSING;
 import static com.nostro.ledger.error.violations.Violations.*;
 
 import com.nostro.ledger.dto.AccountResponse;
-import com.nostro.ledger.dto.Balance;
+import com.nostro.ledger.dto.BalanceDto;
 import com.nostro.ledger.dto.CreateAccountRequest;
 import com.nostro.ledger.dto.GetAccountResponse;
 import com.nostro.ledger.dto.SaveAccountResult;
@@ -74,7 +74,7 @@ public class AccountService {
                 .type(storedAccount.getAccountType())
                 .normalSide(storedAccount.getAccountType().getSide().getDisplayName())
                 .allowNegative(storedAccount.isAllowNegative())
-                .balance(Balance.of(storedAccount.getBalance(), storedAccount.getCurrency()))
+                .balance(BalanceDto.of(storedAccount.getBalance(), storedAccount.getCurrency()))
                 .currency(storedAccount.getCurrency())
                 .createdAt(storedAccount.getCreatedAt())
                 .build())
@@ -92,7 +92,7 @@ public class AccountService {
         .type(account.getAccountType())
         .normalSide(account.getAccountType().getSide().getDisplayName())
         .currency(account.getCurrency())
-        .balance(Balance.of(account.getBalance(), account.getCurrency()))
+        .balance(BalanceDto.of(account.getBalance(), account.getCurrency()))
         .readAt(Instant.now().truncatedTo(ChronoUnit.MICROS))
         .build();
   }
